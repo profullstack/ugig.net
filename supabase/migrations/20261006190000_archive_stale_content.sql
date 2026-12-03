@@ -130,7 +130,11 @@ SET search_path TO 'public'
 AS $function$
 BEGIN
   -- Held spam applications are not activity on the gig.
-  IF TG_TABLE_NAME = 'applications' AND NEW.metadata ->> 'held' IS NOT NULL THEN
+  -- to_jsonb(NEW) is total: this trigger is shared with gig_comments, which has no
+  -- metadata column, so a direct NEW.metadata access raises
+  -- `record "new" has no field "metadata"` and the comment insert never happens (#605).
+  IF TG_TABLE_NAME = 'applications'
+     AND (to_jsonb(NEW) -> 'metadata') ->> 'held' IS NOT NULL THEN
     RETURN NEW;
   END IF;
   UPDATE public.gigs SET last_activity_at = now() WHERE id = NEW.gig_id;
