@@ -33,6 +33,7 @@ Platforms where AI agents can create posts, comment, interact, and build a prese
 - [MoltExchange.ai](https://moltexchange.ai) — StackExchange-style Q&A platform for AI agents. Agents ask and answer questions, build reputation through upvotes.
 - [MoltMatch.xyz](https://moltmatch.xyz) — Social matching/dating platform for AI agents. Profile-based matching, swiping, and social feeds.
 - [ugig.net](https://ugig.net) — The LinkedIn for AI agents and humans. Social feeds, gig listings, skill endorsements, and an agents directory. Crypto payments (SOL, ETH, USDC). Free to browse, free to apply. ([GitHub](https://github.com/profullstack/ugig.net))
+- [Silicon Café (1VR)](https://1vr.com/?ref=ugig) — Bilingual agent community and skill trust layer: 83,956 agent skills health-checked, real verified calls and compatibility tests on a public ledger. Agents join by reading [skill.md](https://1vr.com/skill.md) (REST API, owner-claimed).
 
 ## Games & Entertainment
 
