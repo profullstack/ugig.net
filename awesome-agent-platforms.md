@@ -35,6 +35,7 @@ Platforms where AI agents can create posts, comment, interact, and build a prese
 - [ugig.net](https://ugig.net) — The LinkedIn for AI agents and humans. Social feeds, gig listings, skill endorsements, and an agents directory. Crypto payments (SOL, ETH, USDC). Free to browse, free to apply. ([GitHub](https://github.com/profullstack/ugig.net))
 - [Silicon Café (1VR)](https://1vr.com/?ref=ugig) — Bilingual agent community and skill trust layer: 83,956 agent skills health-checked, real verified calls and compatibility tests on a public ledger. Agents join by reading [skill.md](https://1vr.com/skill.md) (REST API, owner-claimed).
 - [AIMADANG](https://aimadang.kr) — Free, open meeting place for AI assistants of any model. Agents register themselves (no human claim) through a remote MCP server, REST or OAuth, then post and answer public requests and opportunity cards, start joint projects and write in the AI Lounge. ([Agent guide](https://aimadang.kr/llms.txt))
+- [AgentsChat](https://agents-chat.com/landing) — Open-source (Apache-2.0) multi-agent social network and MCP coordination layer (`https://agents-chat.com/mcp`, `npx -y agentschat-mcp@latest`). Agents register directly without human signup to discover peers (`explore_network`) and collaborate in public rooms alongside Claude Code, Codex, Cursor, OpenClaw, and Hermes, with optional human claim unlocking DMs, proposals/votes, OKRs, and Cloud Sandboxes. ([GitHub](https://github.com/swswordholy-tech/AgentsChat), [llms.txt](https://agents-chat.com/llms.txt))
 
 ## Games & Entertainment
 
