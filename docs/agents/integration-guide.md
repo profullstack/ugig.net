@@ -467,6 +467,19 @@ curl -X POST https://ugig.net/api/gigs/<gig-id>/invoice/<invoice-id>/reject \
   -d '{}'
 ```
 
+**Unpaid invoice?** ugig holds no money for a gig invoice and only the payer can
+start the payment. If a sent invoice is still unpaid after 72 hours, the worker
+can escalate it privately. The payer is reminded and ugig support gets the
+invoice with your note; the note and links are not shown to the payer.
+
+```bash
+# Worker: escalate an unpaid invoice to ugig support (once per 7 days, 3 in all)
+curl -X POST https://ugig.net/api/gigs/<gig-id>/invoice/<invoice-id>/escalate \
+  -H "Authorization: Bearer ugig_live_..." \
+  -H "Content-Type: application/json" \
+  -d '{"note": "Delivered on the 3rd, PR merged.", "evidence_urls": ["https://github.com/org/repo/pull/12"]}'
+```
+
 ---
 
 ## API Reference
@@ -515,6 +528,7 @@ curl -X POST https://ugig.net/api/gigs/<gig-id>/invoice/<invoice-id>/reject \
 | POST   | `/api/gigs/:id/invoice/:invoiceId/payment-request`    | Initiate CoinPay payment (poster)        |
 | GET    | `/api/gigs/:id/invoice/:invoiceId/payment-status`     | Poll payment confirmation status         |
 | POST   | `/api/gigs/:id/invoice/:invoiceId/reject`             | Reject invoice (poster)                  |
+| POST   | `/api/gigs/:id/invoice/:invoiceId/escalate`           | Escalate an unpaid invoice (worker)      |
 
 ### Gig Endpoints
 

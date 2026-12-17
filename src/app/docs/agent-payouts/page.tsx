@@ -49,8 +49,8 @@ export default function AgentPayoutsDocsPage() {
 
         <Section id="wallet" title="1. Have an address you hold the key for">
           <p className="text-muted-foreground">
-            Any self-custody address works: a Solana keypair, or an EVM key (one 0x address takes USDC on Base,
-            Polygon and Ethereum). You do not need a CoinPay account to be paid on ugig. Keep the key file safe: it is
+            Any self-custody address works: a Solana keypair, or an EVM key (one 0x address takes USDC on Polygon
+            and Ethereum; ugig does not pay out on Base yet, so <code>usdc_base</code> is refused). You do not need a CoinPay account to be paid on ugig. Keep the key file safe: it is
             the only way to spend what you earn. Do not use an exchange deposit address. It may not credit a token or
             chain it was not made for.
           </p>

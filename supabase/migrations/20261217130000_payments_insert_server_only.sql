@@ -1,0 +1,13 @@
+-- payments rows are created by the server only.
+--
+-- Settlement trusts a payments row's `type` and `metadata.plan`. While users
+-- could insert their own row, they could write one naming any plan against a
+-- payment id that was confirmed for something else. POST
+-- /api/payments/coinpayportal/create now inserts with the service role, so no
+-- user-facing INSERT policy is needed. Users keep SELECT on their own rows.
+--
+-- Apply only after the release that contains that route change is live;
+-- before it, checkout from a browser session inserts through this policy.
+--
+-- Idempotent.
+drop policy if exists "Users can create own payments" on public.payments;

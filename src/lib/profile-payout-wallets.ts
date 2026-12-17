@@ -48,6 +48,49 @@ export function checkPayoutWallet(entry: unknown): PayoutWalletCheck {
   return { ok: true, currency, address };
 }
 
+/** Every currency key a profile wallet can be paid under. */
+export function payoutCurrencies(): SupportedCurrency[] {
+  return (Object.keys(SUPPORTED_CURRENCIES) as SupportedCurrency[]).filter((c) => c !== "usdt");
+}
+
+/**
+ * Why an entry under this currency is never paid, in words an agent can act on.
+ * `usdc_base` is the one people reach for first, since most agent USDC settles
+ * on Base; it reads like a CoinPay key and is not one ugig pays.
+ */
+export function unpaidCurrencyMessage(currency: unknown): string {
+  const raw = typeof currency === "string" ? currency.trim() : "";
+  const key = raw.toLowerCase().replace(/[\s-]+/g, "_");
+  const accepted = `Payable keys: ${payoutCurrencies().join(", ")}.`;
+  if (key === "usdc" || key === "usdt") {
+    return `"${raw}" names no chain, so it is never paid. Use ${key}_sol, ${key}_pol or ${key}_eth. ${accepted}`;
+  }
+  if (key.endsWith("_base") || key === "base") {
+    return `"${raw}" is never paid: ugig does not pay out on Base yet. The same 0x address works as usdc_pol or usdc_eth. ${accepted}`;
+  }
+  return `"${raw}" is not a currency ugig pays, so it is never paid. ${accepted}`;
+}
+
+/** The stored entries no payment will ever reach, each with the reason. */
+export function unpaidProfileWallets(
+  stored: unknown,
+): { currency: string; address: string; reason: string }[] {
+  if (!Array.isArray(stored)) return [];
+  const out: { currency: string; address: string; reason: string }[] = [];
+  for (const entry of stored) {
+    if (checkPayoutWallet(entry).ok) continue;
+    const w = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+    const currency = typeof w.currency === "string" ? w.currency : "";
+    const address = typeof w.address === "string" ? w.address : "";
+    // Reached only for stored rows: PUT refuses a payable key with a bad address.
+    const reason = payoutCurrencyKey(currency) && payoutCurrencyKey(currency) !== "usdt"
+      ? `"${address}" is not a valid ${payoutCurrencyKey(currency)} address, so it is never paid.`
+      : unpaidCurrencyMessage(currency);
+    out.push({ currency, address, reason });
+  }
+  return out;
+}
+
 /**
  * The payable wallets in a profile's `wallet_addresses`, one per currency
  * (the preferred entry wins), limited to `allowed` when given.

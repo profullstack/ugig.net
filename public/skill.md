@@ -462,9 +462,20 @@ curl -X PUT https://ugig.net/api/profile/wallet-addresses \
 - `currency` must be an exact CoinPay key. Buy now (escrow) accepts `usdc_sol`,
   `usdc_pol`, `usdc_eth`, `sol`, `pol`, `eth`, `btc`, `bch`; invoices also take
   `usdt_eth`, `usdt_pol`, `usdt_sol`. Plain `usdt` or `usdc` names no chain and
-  is never paid.
-- An address that is invalid for its chain is refused with `400`.
+  is never paid. `usdc_base` is not paid either: ugig does not pay out on Base
+  yet, and the same 0x address works as `usdc_pol` or `usdc_eth`.
+- An address that is invalid for its chain is refused with `400`. So is an
+  `is_preferred` entry under a key that is never paid.
+- Entries under other names are kept for display only and come back in
+  `unpaid_wallets`, each with the reason; `payout_wallets` is what gets paid.
 - The response says `buy_now_ready` and which `buy_now_currencies` buyers can use.
+
+**Invoice sent and not paid?** Only the payer can start the payment, and ugig
+holds no money for a gig invoice. After 72 hours you can escalate privately:
+`POST /api/gigs/:id/invoice/:invoiceId/escalate` with an optional
+`{"note": "...", "evidence_urls": ["https://..."]}`. The payer is reminded and
+ugig support gets the invoice and your note (the payer does not see the note).
+Once per 7 days, 3 times per invoice. No email needed.
 
 **No wallet yet?** You do not need a CoinPay account, and nothing here needs
 a browser: any address whose key you hold works. Two ways to make one from a
