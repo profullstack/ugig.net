@@ -5,6 +5,15 @@ vi.mock("@/lib/auth/get-user", () => ({
   requireFullAccess: vi.fn(() => null),
 }));
 
+// The payments row is written with the service role, never the user's session.
+const service = vi.hoisted(() => ({ db: null as any, used: 0 }));
+vi.mock("@/lib/supabase/service", () => ({
+  createServiceClient: () => {
+    service.used += 1;
+    return service.db;
+  },
+}));
+
 vi.mock("@/lib/coinpayportal", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/coinpayportal")>()),
   createPayment: vi.fn(),
@@ -94,6 +103,8 @@ describe("POST /api/payments/coinpayportal/create", () => {
         payments: [],
         profiles: [{ id: USER_ID, username: "buyer1" }],
       });
+      service.db = db;
+      service.used = 0;
       (getAuthContext as any).mockResolvedValue({
         user: { id: USER_ID, authMethod: "session", email: "buyer@example.com" },
         supabase: db,
@@ -131,6 +142,8 @@ describe("POST /api/payments/coinpayportal/create", () => {
         status: "pending",
         metadata: { plan, expires_at: "2026-10-07T00:00:00Z" },
       });
+      // Users have no INSERT policy on payments; the row comes from the server.
+      expect(service.used).toBeGreaterThan(0);
     });
 
     it("defaults a subscription without a plan to monthly", async () => {

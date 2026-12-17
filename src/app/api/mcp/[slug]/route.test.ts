@@ -135,7 +135,9 @@ describe("GET /api/mcp/[slug]", () => {
 
     expect(response.status).toBe(200);
     expect(json.listing.title).toBe("Test MCP");
-    expect(json.listing.mcp_server_url).toBe("https://example.com/mcp");
+    // The server URL is what is sold: a visitor does not get it from here.
+    // (The seller keeps it; see src/lib/marketplace/paid-content.test.ts.)
+    expect(json.listing).not.toHaveProperty("mcp_server_url");
   });
 });
 

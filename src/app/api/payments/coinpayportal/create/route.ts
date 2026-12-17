@@ -11,6 +11,7 @@ import {
   PAYMENT_PROPERTY,
 } from "@/lib/payments/pro-checkout";
 import { z } from "zod";
+import { createServiceClient } from "@/lib/supabase/service";
 import {
   COINPAY_PLAN_PRICES_USD,
   formatUsd,
@@ -245,7 +246,11 @@ export async function POST(request: NextRequest) {
       cpPayment.expires_at ||
       (rail === "crypto" ? undefined : new Date(Date.now() + 60 * 60 * 1000).toISOString());
 
-    const { data: payment, error } = await supabase
+    // Written by the server, not the user's own session: the settlement code
+    // trusts this row's type and plan, so a user must not be able to insert one
+    // directly (the INSERT policy for users is dropped in
+    // 20261217130000_payments_insert_server_only).
+    const { data: payment, error } = await createServiceClient()
       .from("payments")
       .insert({
         id: localId,

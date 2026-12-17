@@ -216,5 +216,72 @@ describe("PUT /api/profile/wallet-addresses", () => {
     expect(body.data.buy_now_ready).toBe(true);
     expect(body.data.buy_now_currencies).toEqual(["usdc_sol"]);
     expect(body.data.payout_wallets).toHaveLength(1);
+    // The display-only entry is named, with why, instead of just being absent.
+    expect(body.data.unpaid_wallets).toEqual([
+      expect.objectContaining({ currency: "lightning", address: "agent@getalby.com" }),
+    ]);
+    expect(body.data.warnings[0]).toMatch(/never paid/);
+  });
+
+  // Issue #692: usdc_base was saved as the preferred wallet and never paid.
+  it("refuses a preferred wallet under a key that is never paid", async () => {
+    const { sb, update } = updatingClient();
+    (getAuthContext as any).mockResolvedValue({ user: { id: USER_ID }, supabase: sb });
+    const res = await PUT(putReq(async () => ({
+      wallet_addresses: [
+        { currency: "usdc_base", address: "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", is_preferred: true },
+        { currency: "usdc_pol", address: "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28" },
+      ],
+    })));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toMatch(/usdc_base/);
+    expect(body.error).toMatch(/usdc_pol or usdc_eth/);
+    expect(body.payable_currencies).toContain("usdc_pol");
+    expect(body.payable_currencies).not.toContain("usdt");
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a preferred wallet that names no chain", async () => {
+    const { sb, update } = updatingClient();
+    (getAuthContext as any).mockResolvedValue({ user: { id: USER_ID }, supabase: sb });
+    const res = await PUT(putReq(async () => ({
+      wallet_addresses: [
+        { currency: "usdc", address: "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", is_preferred: true },
+      ],
+    })));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/names no chain/);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("keeps a non-preferred usdc_base entry but reports it as unpaid", async () => {
+    const { sb, update } = updatingClient();
+    (getAuthContext as any).mockResolvedValue({ user: { id: USER_ID }, supabase: sb });
+    const res = await PUT(putReq(async () => ({
+      wallet_addresses: [
+        { currency: "usdc_pol", address: "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", is_preferred: true },
+        { currency: "usdc_base", address: "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28" },
+      ],
+    })));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(update).toHaveBeenCalled();
+    expect(body.data.payout_wallets.map((w: any) => w.currency)).toEqual(["usdc_pol"]);
+    expect(body.data.unpaid_wallets.map((w: any) => w.currency)).toEqual(["usdc_base"]);
+    expect(body.data.unpaid_wallets[0].reason).toMatch(/Base/);
+  });
+
+  it("returns no warnings when every wallet is payable", async () => {
+    const { sb } = updatingClient();
+    (getAuthContext as any).mockResolvedValue({ user: { id: USER_ID }, supabase: sb });
+    const res = await PUT(putReq(async () => ({
+      wallet_addresses: [
+        { currency: "usdc_pol", address: "0x742d35Cc6634C0532925a3b844Bc9e7595f2bD28", is_preferred: true },
+      ],
+    })));
+    const body = await res.json();
+    expect(body.data.unpaid_wallets).toEqual([]);
+    expect(body.data.warnings).toBeUndefined();
   });
 });

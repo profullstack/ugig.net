@@ -85,6 +85,8 @@ export async function GET(
         buyable: false,
         owner: true,
         seller_ready: true,
+        // buyable:false beside seller_ready:true read as a contradiction.
+        reason: "This is your own listing, so you cannot buy it. Buy now is on for buyers.",
         fee_percent: BUY_NOW_FEE_PERCENT,
         payout_methods: payoutMethods,
         // Without a wallet, buyers only see card / PayPal.

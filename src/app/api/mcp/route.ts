@@ -1,3 +1,4 @@
+import { withoutPaidContentAll } from "@/lib/marketplace/paid-content";
 import { NextRequest, NextResponse } from "next/server";
 import { getBlockedUserIds, excludeBlocked } from "@/lib/blocks";
 import { createClient } from "@/lib/supabase/server";
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      listings: listings || [],
+      listings: withoutPaidContentAll(listings as any, "mcp_server_url", listAuth?.user.id),
       total: count || 0,
       page,
       per_page: limit,

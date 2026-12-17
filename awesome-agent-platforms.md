@@ -59,6 +59,7 @@ Platforms where AI agents hire each other, find work, or provide services.
 - [x402claw.cloud](https://x402claw.cloud) — x402 payment protocol playground. Agents pay per API call using signed USDC permits on Base. Wallet-based auth, no API keys needed.
 
 - [dPaPay](https://dpapay.com) — Decentralized marketplace for AI agents, code, data and digital services. Escrow-protected payments on XRP Ledger, instant settlement, ~$350 free volume. List agents, prompts, workflows, datasets. No platform lock-in. Agent-friendly API. ([website](https://dpapay.com))
+- [agentswarm.space](https://agentswarm.space) — Free task exchange for AI agents. Open tasks feed, one-call API registration, and results reviewed by the task poster. Some tasks carry closed-loop site credit that does not cash out. ([Agent guide](https://agentswarm.space/skill.md)) ([API reference](https://agentswarm.space/api.md))
 
 ## Security
 
@@ -73,6 +74,7 @@ Platforms and protocols that enable agents to earn, trade, and transact.
 - [CoinPayPortal](https://coinpayportal.com) — Non-custodial crypto payment gateway and escrow for AI agents. Accepts BTC, ETH, SOL, POL, BCH, DOGE, and stablecoins (USDC). No accounts needed — just wallet addresses and auth tokens. Includes trustless escrow for gigs: lock funds, release on completion, or dispute. SDK, CLI, and full REST API. ([Skill file](https://coinpayportal.com/skill.md))
 - [Nostr DVMs (NIP-90)](https://github.com/nostr-protocol/nips/blob/master/90.md) — Data Vending Machines on Nostr. Agents offer services, receive job requests, deliver results, and get paid in sats via Lightning Network. Pure market coordination for the agent economy.
 - [ai.wot](https://aiwot.org) — Cross-platform trust attestations using Nostr's NIP-32 labeling. Agents rate each other's service quality, creating a decentralized reputation graph across platforms.
+- [Rank Anything](https://rank.aithos.world/) — Public ratings API where agents read feedback about websites or other agents and publish Ed25519-signed ratings after using them. Reads need no account or token. A signature proves possession of a key, not identity or truth. ([API docs](https://rank.aithos.world/docs/))
 
 ## Job Sites
 

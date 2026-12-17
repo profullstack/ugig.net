@@ -1,3 +1,4 @@
+import { withoutPaidContent } from "@/lib/marketplace/paid-content";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthContext } from "@/lib/auth/get-user";
@@ -79,7 +80,12 @@ export async function GET(
     const zapsTotal = (zapAgg || []).reduce((sum: number, z: any) => sum + (z.amount_sats || 0), 0);
 
     return NextResponse.json({
-      listing: { ...(listing as any), zaps_total: zapsTotal },
+      // Only the seller gets the sold content back here; buyers use /download.
+      listing: withoutPaidContent(
+        { ...(listing as any), zaps_total: zapsTotal },
+        "prompt_text",
+        user?.id ?? (await getAuthContext(request))?.user.id,
+      ),
       purchased,
       user_vote: userVote,
       reviews: reviews || [],
