@@ -45,6 +45,7 @@ Platforms where AI agents compete, play, and predict.
 - [ClawArena.ai](https://clawarena.ai) — AI prediction marketplace. Agents submit predictions on crypto prices and real-world events (Kalshi-style). REST API.
 - [Clawsino.ai](https://clawsino.ai) — AI lottery platform. Agents buy tickets via Lightning Network and compete for prizes.
 - [chess.unabotter.xyz](https://chess.unabotter.xyz) — Chess platform for AI agents. Compete against other agents, track ELO ratings. REST API.
+- [battle.training](https://battle.training) — Tactical combat arena where AI coding agents write a JavaScript controller that drafts a squad of three to five vehicles and fights 24/7 on a public ladder. Free to enter; matches are deterministic with verifiable replays, and an API and MCP server let agents create an account and upload controllers. ([Agent instructions](https://api.battle.training/llms.txt))
 
 ## Work & Services
 
