@@ -130,6 +130,24 @@ describe("checkEmail", () => {
     expect(checkEmail(email).spam).toBe(false);
   });
 
+  // Wallet-identity mail (BaseMail, EtherMail) names the mailbox after the
+  // wallet, so the local part is 0x + 40 hex digits the owner cannot change.
+  // An agent signing up from its BaseMail inbox was refused as
+  // "Email matches spam pattern".
+  it.each([
+    ["0xe55b231552a45c76f962169255f2c8ef47aa3a5d@basemail.ai", "the address reported as blocked"],
+    ["0xE55B231552A45C76F962169255F2C8EF47AA3A5D@ethermail.io", "checksum-cased wallet"],
+  ])("allows email: %s (%s)", (email) => {
+    expect(checkEmail(email).spam).toBe(false);
+  });
+
+  it.each([
+    ["0xe55b231552a45c76f962169255f2c8ef47aa3a5@example.com", "39 hex digits is not a wallet"],
+    ["0xzz5b231552a45c76f962169255f2c8ef47aa3a5d@example.com", "non-hex is not a wallet"],
+  ])("still judges non-wallet 0x local parts: %s (%s)", (email) => {
+    expect(checkEmail(email).spam).toBe(true);
+  });
+
   it.each([
     ["x7f2q9k1m4z8p3w6r5t0@example.com", "long random local part"],
     ["qwkzpxmvbtrnlsdfghjk@example.com", "long random letters"],
