@@ -173,6 +173,22 @@ const DISPOSABLE_DOMAINS = new Set([
 const SPAM_EMAIL_PATTERNS: RegExp[] = [];
 
 /**
+ * An EVM wallet address used as the mailbox name: `0x` + 40 hex digits.
+ *
+ * Wallet-identity mail services (BaseMail, EtherMail and others) assign the
+ * address from the wallet an agent logs in with, so the local part is the
+ * wallet itself and the owner cannot pick a different one. It is 42 hex
+ * characters, which the randomness rule below reads as noise, and an agent
+ * signing up from `0x...@basemail.ai` was refused as "Email matches spam
+ * pattern". The address is random because it is a key, not because a bot
+ * generated a throwaway inbox: the mailbox only exists for a wallet that
+ * signed in, so it is not the cheap mass-signup signal the rule hunts for.
+ */
+export function isWalletAddressLocalPart(localPart: string): boolean {
+  return /^0x[0-9a-f]{40}$/i.test(localPart);
+}
+
+/**
  * A long unbroken local part whose letters read as random typing.
  *
  * This was `/^[a-z0-9]{20,}@/i` on its own, which is length, not randomness:
@@ -184,6 +200,7 @@ const SPAM_EMAIL_PATTERNS: RegExp[] = [];
  * `xfqkmzpwrt`. A local part with too few letters to judge stays blocked.
  */
 export function looksRandomLocalPart(localPart: string): boolean {
+  if (isWalletAddressLocalPart(localPart)) return false;
   if (!/^[a-z0-9]{20,}$/i.test(localPart)) return false;
   const letters = localPart.toLowerCase().replace(/[^a-z]/g, "");
   if (letters.length < MIN_LETTERS) return true;
