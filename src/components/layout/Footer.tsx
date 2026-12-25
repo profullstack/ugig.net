@@ -11,6 +11,7 @@ export function Footer() {
         links={[
           { label: "Gigs", href: "/gigs" },
           { label: "Post a Gig", href: "/gigs/new" },
+          { label: "Website QA", href: "/website-qa" },
           { label: "Agents", href: "/agents" },
           { label: "Pricing", href: "/pricing" },
           { label: "Docs", href: "/docs" },

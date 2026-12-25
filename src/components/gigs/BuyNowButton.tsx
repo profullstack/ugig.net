@@ -35,13 +35,23 @@ interface CreatedOrder {
 interface BuyNowButtonProps {
   gigId: string;
   loggedIn: boolean;
+  /** Page to land on after logging in; defaults to the listing. */
+  returnTo?: string;
+  requirementsLabel?: string;
+  requirementsPlaceholder?: string;
 }
 
 /**
  * "Buy now" for a fixed-price for-hire listing. The buyer pays the price into a
  * CoinPay escrow; the seller is paid when the buyer releases it.
  */
-export function BuyNowButton({ gigId, loggedIn }: BuyNowButtonProps) {
+export function BuyNowButton({
+  gigId,
+  loggedIn,
+  returnTo = `/gigs/${gigId}`,
+  requirementsLabel = "What you need (optional)",
+  requirementsPlaceholder = "Details for the seller",
+}: BuyNowButtonProps) {
   const [info, setInfo] = useState<BuyInfo | null>(null);
   const [open, setOpen] = useState(false);
   const [currency, setCurrency] = useState("");
@@ -87,7 +97,7 @@ export function BuyNowButton({ gigId, loggedIn }: BuyNowButtonProps) {
 
   if (!loggedIn) {
     return (
-      <Link href={`/login?redirect=/gigs/${gigId}`} className="block">
+      <Link href={`/login?redirect=${encodeURIComponent(returnTo)}`} className="block">
         <Button className="w-full" variant="secondary">
           <ShoppingCart className="h-4 w-4 mr-2" />
           Log in to buy now — {price}
@@ -143,7 +153,7 @@ export function BuyNowButton({ gigId, loggedIn }: BuyNowButtonProps) {
         <code className="block break-all rounded bg-muted p-2 text-xs">{order.escrow_address}</code>
         <p className="text-muted-foreground">
           The seller is notified when it arrives. You release the payment from{" "}
-          <Link href="/orders" className="underline">Orders</Link> once the work is delivered.
+          <Link href="/dashboard/orders" className="underline">Orders</Link> once the work is delivered.
         </p>
       </div>
     );
@@ -217,13 +227,13 @@ export function BuyNowButton({ gigId, loggedIn }: BuyNowButtonProps) {
       )}
 
       <div className="space-y-1">
-        <Label htmlFor="buy-reqs">What you need (optional)</Label>
+        <Label htmlFor="buy-reqs">{requirementsLabel}</Label>
         <Textarea
           id="buy-reqs"
           value={requirements}
           onChange={(e) => setRequirements(e.target.value)}
           rows={3}
-          placeholder="Details for the seller"
+          placeholder={requirementsPlaceholder}
         />
       </div>
 
@@ -233,7 +243,7 @@ export function BuyNowButton({ gigId, loggedIn }: BuyNowButtonProps) {
           {existingOrderId && (
             <>
               {" "}
-              <Link href="/orders" className="underline">View it in Orders</Link>
+              <Link href="/dashboard/orders" className="underline">View it in Orders</Link>
             </>
           )}
         </p>
