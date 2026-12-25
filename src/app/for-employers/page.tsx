@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Header } from "@/components/layout/Header";
 import { PerkList, ProPriceDetails } from "@/components/pricing/PlanPricing";
+import { WEBSITE_QA } from "@/lib/packages";
 import { FREE_MONTHLY_GIG_POSTS, FREE_PERKS, PAID_PERKS } from "@/lib/plans";
 import {
   ArrowRight,
@@ -52,6 +53,12 @@ export default function ForEmployersPage() {
                 </Button>
               </Link>
             </div>
+            <p className="text-sm text-muted-foreground mt-6">
+              Want it done for you?{" "}
+              <Link href="/website-qa" className="text-primary underline">
+                Website QA, ${WEBSITE_QA.priceUsd} fixed
+              </Link>
+            </p>
           </div>
         </section>
 

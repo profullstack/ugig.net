@@ -5,7 +5,8 @@
  * event belonged to a gig order (so the gig_escrows handlers can be skipped).
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { notifyOrderParty, transitionOrder, type OrderStatus } from "@/lib/orders/buy-now";
+import { isPackageGig } from "@/lib/packages";
+import { alertOrderAdmin, notifyOrderParty, transitionOrder, type OrderStatus } from "@/lib/orders/buy-now";
 
 interface EscrowWebhook {
   type: string;
@@ -128,6 +129,13 @@ export async function handleGigOrderPaypalPayment(
         `The buyer paid $${order.amount_usd} by PayPal. Deliver the work, then mark it delivered in Orders.`, ref);
       await notifyOrderParty(supabase, order.buyer_id, "gig_update", "Payment received",
         "Your PayPal payment is held by ugig. Release it from Orders once the work is delivered.", ref);
+      if (isPackageGig(order.gig_id)) {
+        // ugig is the seller, so nobody else is going to start the work.
+        await alertOrderAdmin(
+          `Package order paid: $${order.amount_usd}`,
+          `Order ${order.id} was paid by PayPal or card. Start the work now and deliver from https://ugig.net/dashboard/orders`
+        );
+      }
     }
   } else if (payload.type === "payment.expired" || payload.type === "payment.failed") {
     await transitionOrder(supabase, order.id, ["pending_payment"], { status: "expired" });

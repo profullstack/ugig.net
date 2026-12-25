@@ -21,6 +21,11 @@ vi.mock("@/lib/reputation-hooks", () => ({
   onPaymentSent: vi.fn().mockResolvedValue(false),
 }));
 
+vi.mock("@/lib/payments/confirm-with-coinpay", () => ({
+  confirmPayment: vi.fn().mockResolvedValue("paid"),
+  confirmEscrow: vi.fn().mockResolvedValue("paid"),
+}));
+
 import { POST } from "./route";
 
 const WEBHOOK_SECRET = "test_webhook_secret_123";

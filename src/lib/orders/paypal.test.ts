@@ -8,6 +8,7 @@ import { handleGigOrderPaypalPayment } from "./escrow-webhook";
 import { autoReleasePaypalOrders } from "./paypal-auto-release";
 import { pickPayoutWallet, paypalBuyNowEnabled, releasePaypalOrder } from "./buy-now";
 import { sendEmail } from "@/lib/email";
+import { WEBSITE_QA } from "@/lib/packages";
 
 const order = {
   id: "o1", gig_id: "g1", buyer_id: "buyer", seller_id: "seller", status: "pending_payment",
@@ -40,6 +41,19 @@ describe("PayPal Buy now", () => {
     const handled = await handleGigOrderPaypalPayment(db.client, { type: "payment.confirmed", data: { payment_id: "ptx_1" } });
     expect(handled).toBe(true);
     expect(db.updates.gig_orders[0]).toMatchObject({ status: "funded" });
+  });
+
+  it("emails ops once when a house package is paid, and never for other listings", async () => {
+    const event = { type: "payment.confirmed", data: { payment_id: "ptx_1" } };
+    const pkg = fakeSupabase({ gig_orders: [{ ...order, gig_id: WEBSITE_QA.gigId, amount_usd: 199 }], notifications: [] });
+    await handleGigOrderPaypalPayment(pkg.client, event);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ subject: expect.stringContaining("Package order paid: $199") }));
+
+    vi.mocked(sendEmail).mockClear();
+    const other = fakeSupabase({ gig_orders: [order], notifications: [] });
+    await handleGigOrderPaypalPayment(other.client, event);
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("ignores payments that are not orders", async () => {
