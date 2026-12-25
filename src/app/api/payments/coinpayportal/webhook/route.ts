@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { handleGigOrderEscrowEvent, handleGigOrderPaypalPayment } from "@/lib/orders/escrow-webhook";
+import {
+  escrowIdFromWebhook,
+  handleGigOrderEscrowEvent,
+  handleGigOrderPaypalPayment,
+} from "@/lib/orders/escrow-webhook";
+import { confirmEscrow, confirmPayment, type CoinPayVerdict } from "@/lib/payments/confirm-with-coinpay";
 import { createServiceClient } from "@/lib/supabase/service";
 import { verifyWebhookSignature, type CoinPayWebhookPayload } from "@/lib/coinpayportal";
 import {
@@ -57,6 +62,26 @@ export async function processCoinPayWebhook(
       amount_usd: payload.data.amount_usd,
       status: payload.data.status,
     });
+
+    // A valid signature is not proof of payment: check CoinPay's own record.
+    const verdict = await confirmMoneyEvent(payload);
+    if (verdict === "unpaid") {
+      console.error(`CoinPay does not confirm ${payload.type}; not acting on it`, {
+        payment_id: payload.data.payment_id,
+      });
+      return NextResponse.json({ error: "Not confirmed by CoinPay" }, { status: 503 });
+    }
+    if (verdict === "unknown") {
+      // Not a payment CoinPay can look up, so it can't settle an order, a plan
+      // or funding. Invoice and bounty rows still match on their stored id.
+      if (payload.type === "payment.confirmed" || payload.type === "payment.forwarded") {
+        console.warn(`CoinPay has no record of the payment in ${payload.type}`);
+        if (!(await handleGigInvoicePaymentConfirmed(supabase, payload))) {
+          await handleBountyPaymentConfirmed(supabase, payload);
+        }
+      }
+      return NextResponse.json({ received: true });
+    }
 
     switch (payload.type) {
       case "payment.confirmed": {
@@ -121,6 +146,24 @@ export async function processCoinPayWebhook(
   } catch (error) {
     console.error("Webhook processing error:", error);
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
+  }
+}
+
+/** The verdict for events that say money moved; null for every other event. */
+async function confirmMoneyEvent(payload: CoinPayWebhookPayload): Promise<CoinPayVerdict | null> {
+  switch (payload.type as string) {
+    case "payment.confirmed":
+    case "payment.forwarded":
+      return confirmPayment(payload.data.payment_id);
+    case "escrow.funded":
+    case "escrow.released":
+    case "escrow.settled":
+      return confirmEscrow(
+        escrowIdFromWebhook(payload as any),
+        payload.type as "escrow.funded" | "escrow.released" | "escrow.settled"
+      );
+    default:
+      return null;
   }
 }
 

@@ -15,7 +15,13 @@ vi.mock("@/lib/reputation-hooks", () => ({
   onPaymentSent: vi.fn().mockResolvedValue(false),
 }));
 
+vi.mock("@/lib/payments/confirm-with-coinpay", () => ({
+  confirmPayment: vi.fn().mockResolvedValue("paid"),
+  confirmEscrow: vi.fn().mockResolvedValue("paid"),
+}));
+
 import { POST } from "./route";
+import { confirmPayment } from "@/lib/payments/confirm-with-coinpay";
 
 const SECRET = "replay_secret";
 const USER = "11111111-1111-4111-8111-111111111111";
@@ -370,5 +376,45 @@ describe("Pro checkout rails (hosted session, PayPal, orphan payments)", () => {
     });
     expect(db.tables.payments.find((p) => p.id === LOCAL)!.status).toBe("pending");
     expect(sub()).toMatchObject({ plan: "free" });
+  });
+});
+
+describe("a correctly signed webhook CoinPay does not back up", () => {
+  async function post(paymentId: string) {
+    const body = JSON.stringify({
+      id: "evt_forged",
+      type: "payment.confirmed",
+      data: {
+        payment_id: paymentId,
+        status: "confirmed",
+        amount_usd: "100",
+        currency: "usdc_pol",
+        metadata: { property: "ugig.net", type: "subscription", plan: "lifetime", user_id: USER },
+      },
+      created_at: new Date().toISOString(),
+      business_id: "biz",
+    });
+    return POST(
+      new NextRequest("http://localhost/api/payments/coinpayportal/webhook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CoinPay-Signature": sign(body) },
+        body,
+      })
+    );
+  }
+
+  it("grants nothing when the payment is unpaid", async () => {
+    seedCheckout("cp-unpaid", { plan: "lifetime", amount: 100 });
+    vi.mocked(confirmPayment).mockResolvedValueOnce("unpaid");
+    expect((await post("cp-unpaid")).status).toBe(503);
+    expect(payment("cp-unpaid").status).toBe("pending");
+    expect(sub()!.plan).toBe("free");
+  });
+
+  it("grants nothing when CoinPay has no such payment", async () => {
+    vi.mocked(confirmPayment).mockResolvedValueOnce("unknown");
+    expect((await post("made-up")).status).toBe(200);
+    expect(db.tables.payments).toHaveLength(0);
+    expect(sub()!.plan).toBe("free");
   });
 });
