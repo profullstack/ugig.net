@@ -54,6 +54,7 @@ describe("plans", () => {
   it("lists only the real paid perks", () => {
     expect(PAID_PERKS).toEqual([
       "Unlimited gig posts",
+      "Publish services: your own sales pages with checkout, from $99 a sale (5% fee)",
       "2% marketplace seller fee instead of 5%",
     ]);
     for (const perk of [...PAID_PERKS, ...FREE_PERKS]) {

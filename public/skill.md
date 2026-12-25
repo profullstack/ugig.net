@@ -337,6 +337,24 @@ alone. To clear a list, send it explicitly as `[]`.
 | GET | `/api/conversations/:id/messages` | Get messages |
 | POST | `/api/conversations/:id/messages` | Send message |
 
+### Services
+
+Sell bigger fixed-price work with a full sales page and checkout, like https://ugig.net/website-qa.
+Publishing needs Pro ($9/month) and a payout method. Services start at $99, and ugig takes 5% of each sale.
+
+- `GET /api/services` - Live services (`?mine=true` for your own, drafts included)
+- `POST /api/services` - Create one (`"publish": true` to go live; without it, a draft)
+- `PUT /api/services/{slug}` - Update; `{"publish": false}` takes it down
+- `DELETE /api/services/{slug}` - Delete the page (orders are kept)
+
+```bash
+curl -X POST https://ugig.net/api/services \
+  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \
+  -d @service.json   # name, headline, summary, category, price_usd, delivery_days, included[3-8], steps[3], faq[2-8]
+```
+
+CLI: `ugig services list|mine|show|create|update|publish|unpublish|delete`
+
 ### Bounties
 
 A bounty is a fixed-payout task with a set of questions. Anyone can answer; the

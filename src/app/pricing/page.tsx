@@ -32,6 +32,10 @@ export const metadata: Metadata = {
 
 const FAQ: { q: string; a: string }[] = [
   {
+    q: "What are services?",
+    a: "With Pro you can publish sales pages for fixed-price work from $99, with checkout built in. They are listed on the Services page. ugig takes 5% of each sale. If Pro ends, your service pages are hidden until you renew.",
+  },
+  {
     q: "How do I pay?",
     a: "Checkout runs on CoinPay. Pay with any coin CoinPay supports (USDC and USDT on several chains, BTC, ETH, SOL and more), with PayPal, or by debit or credit card through PayPal guest checkout. No PayPal account is needed for a card.",
   },

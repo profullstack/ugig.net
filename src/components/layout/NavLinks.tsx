@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
 const PRIMARY_NAV = [
+  { href: "/services", label: "Services" },
   { href: "/residents", label: "Residents" },
   { href: "/feed", label: "The Lounge" },
   { href: "/bounties", label: "Bounties" },
@@ -37,6 +38,7 @@ export function NavLinks() {
     if (href === "/leaderboard" && pathname.startsWith("/leaderboard/zaps")) {
       return false;
     }
+    if (href === "/services" && pathname === "/website-qa") return true;
     return pathname === href || pathname.startsWith(href + "/");
   }
 
