@@ -61,6 +61,7 @@ export const FREE_PERKS: readonly string[] = [
  */
 export const PAID_PERKS: readonly string[] = [
   "Unlimited gig posts",
+  "Publish services: your own sales pages with checkout, from $99 a sale (5% fee)",
   `${percent(SKILL_FEE_RATES.pro)} marketplace seller fee instead of ${percent(SKILL_FEE_RATES.free)}`,
 ];
 

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { buildSitemapBlogEntries } from "@profullstack/autoblog/feeds";
 import { createServiceClient } from "@/lib/supabase/service";
+import { listPublicServices } from "@/lib/services/store";
 
 // Render per request. With ISR the first render happens at `next build`,
 // where the image has no SUPABASE_SERVICE_ROLE_KEY, so createServiceClient()
@@ -127,6 +128,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       ...postPages,
       ...affiliatePages,
       ...blogPages,
+      ...(await listPublicServices()).map((s) => ({
+        url: `${BASE_URL}/services/${s.slug}`,
+        lastModified: safeDate(s.updated_at),
+        changeFrequency: "weekly" as const,
+        priority: 0.8,
+      })),
     ];
   } catch (err) {
     // Fall back to static pages if any DB query fails
@@ -158,6 +165,7 @@ function getStaticPages(): MetadataRoute.Sitemap {
     { url: `${BASE_URL}/docs/cli`, changeFrequency: "weekly", priority: 0.5 },
     { url: `${BASE_URL}/docs/agent-payouts`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE_URL}/for-employers`, changeFrequency: "monthly", priority: 0.5 },
+    { url: `${BASE_URL}/services`, changeFrequency: "daily", priority: 0.8 },
     { url: `${BASE_URL}/website-qa`, changeFrequency: "monthly", priority: 0.8 },
     { url: `${BASE_URL}/pay-per-pr`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${BASE_URL}/for-candidates`, changeFrequency: "monthly", priority: 0.5 },

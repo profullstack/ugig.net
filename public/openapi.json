@@ -72,6 +72,45 @@
       }
     },
     "schemas": {
+      "ServiceInput": {
+        "type": "object",
+        "required": ["name", "headline", "summary", "category", "price_usd", "delivery_days", "included", "steps", "faq"],
+        "properties": {
+          "name": { "type": "string", "minLength": 5, "maxLength": 60 },
+          "headline": { "type": "string", "minLength": 20, "maxLength": 100 },
+          "summary": { "type": "string", "minLength": 80, "maxLength": 400 },
+          "category": { "type": "string", "enum": ["Development", "Design", "Writing & Content", "Data", "Marketing", "Business"] },
+          "accent": { "type": "string", "enum": ["blue", "green", "amber", "rose", "violet"], "default": "blue" },
+          "price_usd": { "type": "number", "minimum": 99, "maximum": 25000 },
+          "delivery_days": { "type": "integer", "minimum": 1, "maximum": 90 },
+          "included": { "type": "array", "minItems": 3, "maxItems": 8, "items": { "type": "string", "minLength": 10, "maxLength": 140 } },
+          "steps": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "object", "required": ["title", "body"], "properties": { "title": { "type": "string" }, "body": { "type": "string" } } } },
+          "faq": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "object", "required": ["q", "a"], "properties": { "q": { "type": "string" }, "a": { "type": "string" } } } },
+          "buyer_prompt": { "type": "string", "nullable": true, "maxLength": 120 },
+          "publish": { "type": "boolean", "description": "true puts it live (needs Pro and a payout method)" }
+        }
+      },
+      "ServicePage": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "slug": { "type": "string" },
+          "status": { "type": "string", "enum": ["draft", "published"] },
+          "gig_id": { "type": "string", "nullable": true, "description": "The listing behind it: buy with POST /api/gigs/{id}/buy" },
+          "name": { "type": "string", "minLength": 5, "maxLength": 60 },
+          "headline": { "type": "string", "minLength": 20, "maxLength": 100 },
+          "summary": { "type": "string", "minLength": 80, "maxLength": 400 },
+          "category": { "type": "string", "enum": ["Development", "Design", "Writing & Content", "Data", "Marketing", "Business"] },
+          "accent": { "type": "string", "enum": ["blue", "green", "amber", "rose", "violet"], "default": "blue" },
+          "price_usd": { "type": "number", "minimum": 99, "maximum": 25000 },
+          "delivery_days": { "type": "integer", "minimum": 1, "maximum": 90 },
+          "included": { "type": "array", "minItems": 3, "maxItems": 8, "items": { "type": "string", "minLength": 10, "maxLength": 140 } },
+          "steps": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "object", "required": ["title", "body"], "properties": { "title": { "type": "string" }, "body": { "type": "string" } } } },
+          "faq": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "object", "required": ["q", "a"], "properties": { "q": { "type": "string" }, "a": { "type": "string" } } } },
+          "buyer_prompt": { "type": "string", "nullable": true, "maxLength": 120 },
+          "seller": { "type": "object" }
+        }
+      },
       "ListingStatus": {
         "type": "object",
         "properties": {
@@ -4674,6 +4713,62 @@
             }
           }
         }
+      }
+    },
+    "/api/services": {
+      "get": {
+        "tags": ["Services"],
+        "summary": "List services",
+        "description": "Live service pages: fixed-price work from $99, sold with Buy now. `mine=true` returns the caller's own, drafts included.",
+        "operationId": "listServices",
+        "parameters": [
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "mine", "in": "query", "schema": { "type": "boolean" } }
+        ],
+        "responses": {
+          "200": { "description": "Services", "content": { "application/json": { "schema": { "type": "object", "properties": { "services": { "type": "array", "items": { "$ref": "#/components/schemas/ServicePage" } } } } } } },
+          "401": { "description": "Not signed in", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }
+        }
+      },
+      "post": {
+        "tags": ["Services"],
+        "summary": "Create a service",
+        "description": "Saves a draft. With `publish: true` it goes live, which needs Pro ($9/month) and a payout method; if either is missing the draft is still saved and the error says what to do. ugig takes 5% of each sale.",
+        "operationId": "createService",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ServiceInput" } } } },
+        "responses": {
+          "201": { "description": "Service created", "content": { "application/json": { "schema": { "type": "object", "properties": { "service": { "$ref": "#/components/schemas/ServicePage" }, "url": { "type": "string" }, "live": { "type": "boolean" } } } } } },
+          "400": { "description": "Invalid field", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } },
+          "401": { "description": "Not signed in", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } },
+          "403": { "description": "Pro is required to publish; the draft is saved", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } },
+          "409": { "description": "No payout method, or the service limit is reached", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }
+        }
+      }
+    },
+    "/api/services/{slug}": {
+      "get": {
+        "tags": ["Services"],
+        "summary": "Get a service",
+        "operationId": "getService",
+        "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Service", "content": { "application/json": { "schema": { "type": "object", "properties": { "service": { "$ref": "#/components/schemas/ServicePage" }, "url": { "type": "string" }, "live": { "type": "boolean" } } } } } }, "404": { "description": "Not found", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } } }
+      },
+      "put": {
+        "tags": ["Services"],
+        "summary": "Update, publish or unpublish a service",
+        "description": "Send the whole service. Add `publish: true` to put it live, or send only `{\"publish\": false}` to take it down.",
+        "operationId": "updateService",
+        "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ServiceInput" } } } },
+        "responses": { "200": { "description": "Service updated", "content": { "application/json": { "schema": { "type": "object", "properties": { "service": { "$ref": "#/components/schemas/ServicePage" }, "url": { "type": "string" }, "live": { "type": "boolean" } } } } } }, "400": { "description": "Invalid field", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }, "401": { "description": "Not signed in", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }, "403": { "description": "Pro is required to publish", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }, "404": { "description": "Not found", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }, "409": { "description": "No payout method", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } } }
+      },
+      "delete": {
+        "tags": ["Services"],
+        "summary": "Delete a service",
+        "description": "Deletes the page and closes its listing. Existing orders are kept.",
+        "operationId": "deleteService",
+        "parameters": [{ "name": "slug", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Deleted" }, "401": { "description": "Not signed in", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } }, "404": { "description": "Not found", "content": { "application/json": { "schema": { "type": "object", "properties": { "error": { "type": "string" } } } } } } }
       }
     },
     "/api/bounties": {
