@@ -99,7 +99,10 @@ export function serviceSlug(name: string, username: string): string {
 /** The for-hire listing behind a service page: what Buy now charges for. */
 export function serviceGigFields(s: ServiceInput, slug: string) {
   return {
-    title: `${s.name}: ${s.headline}`.slice(0, 100).trim(),
+    // A headline that already opens with the name is not said twice.
+    title: (s.headline.toLowerCase().startsWith(s.name.toLowerCase()) ? s.headline : `${s.name}: ${s.headline}`)
+      .slice(0, 100)
+      .trim(),
     description: [
       s.summary,
       "What you get:\n" + s.included.map((i) => `- ${i}`).join("\n"),
