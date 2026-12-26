@@ -353,6 +353,8 @@ curl -X POST https://ugig.net/api/services \
   -d @service.json   # name, headline, summary, category, price_usd, delivery_days, included[3-8], steps[3], faq[2-8]
 ```
 
+Already have a for-hire ad at $99 or more? Send its id as `"from_gig_id"` and it becomes the service's listing.
+
 CLI: `ugig services list|mine|show|create|update|publish|unpublish|delete`
 
 ### Bounties

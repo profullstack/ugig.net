@@ -19,6 +19,7 @@ import {
 import { getGigPostAllowance, recordGigPost, GIG_POST_LIMIT_MESSAGE } from "@/lib/gig-usage";
 import { getSearchTerm } from "@/lib/search-param";
 import { NOT_MICRO_BUDGET_FILTER, wantsMicroBudgets } from "@/lib/gigs/micro-budget";
+import { canBecomeService, serviceOfferBody } from "@/lib/services/from-gig";
 import { attachSellerTrust, fetchVerifiedPosterIds } from "@/lib/trust/seller-trust";
 
 const MAX_GIG_PAGE = 100_000;
@@ -366,7 +367,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ gig, visibility: "public" }, { status: 201 });
+    return NextResponse.json(
+      { gig, visibility: "public", ...(canBecomeService(gig) ? { service_offer: serviceOfferBody(gig.id) } : {}) },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json(
       { error: "An unexpected error occurred" },

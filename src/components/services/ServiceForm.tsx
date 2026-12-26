@@ -11,29 +11,32 @@ import { ESCROW_FEE_RATE } from "@/lib/constants";
 import { PRO_MONTHLY_PRICE_USD, checkoutHref } from "@/lib/plans";
 import { SERVICE_ACCENTS, SERVICE_MIN_PRICE_USD, type ServiceAccent, type ServicePage } from "@/lib/services/schema";
 import { GIG_CATEGORIES } from "@/types";
+import type { ServicePrefill } from "@/lib/services/from-gig";
 import { ACCENT } from "./ServiceView";
 
 interface Props {
   isPro: boolean;
   service?: ServicePage;
+  /** Filled in from the seller's own ad, which becomes the service's listing. */
+  prefill?: ServicePrefill;
   mine?: { slug: string; name: string; status: string }[];
 }
 
 const FEE_PERCENT = Math.round(ESCROW_FEE_RATE * 100);
 
-export function ServiceForm({ isPro, service, mine = [] }: Props) {
+export function ServiceForm({ isPro, service, prefill, mine = [] }: Props) {
   const router = useRouter();
   const [slug, setSlug] = useState(service?.slug ?? null);
   const [status, setStatus] = useState(service?.status ?? "draft");
   const [f, setF] = useState({
-    name: service?.name ?? "",
-    headline: service?.headline ?? "",
-    summary: service?.summary ?? "",
-    category: service?.category ?? GIG_CATEGORIES[0],
+    name: service?.name ?? prefill?.name ?? "",
+    headline: service?.headline ?? prefill?.headline ?? "",
+    summary: service?.summary ?? prefill?.summary ?? "",
+    category: service?.category ?? prefill?.category ?? GIG_CATEGORIES[0],
     accent: (service?.accent ?? "blue") as ServiceAccent,
-    price: service ? String(service.price_usd) : "",
-    days: service ? String(service.delivery_days) : "",
-    included: service?.included.join("\n") ?? "",
+    price: service ? String(service.price_usd) : (prefill?.price ?? ""),
+    days: service ? String(service.delivery_days) : (prefill?.days ?? ""),
+    included: service?.included.join("\n") ?? prefill?.included ?? "",
     buyer_prompt: service?.buyer_prompt ?? "",
   });
   const [steps, setSteps] = useState(service?.steps ?? Array.from({ length: 3 }, () => ({ title: "", body: "" })));
@@ -83,6 +86,7 @@ export function ServiceForm({ isPro, service, mine = [] }: Props) {
       faq: faq.filter((x) => x.q.trim() || x.a.trim()),
       buyer_prompt: f.buyer_prompt.trim() || null,
       ...(publish ? { publish: true } : {}),
+      ...(!slug && prefill ? { from_gig_id: prefill.gigId } : {}),
     });
     if (data) router.push(`/services/${data.service.slug}`);
   }
@@ -118,6 +122,12 @@ export function ServiceForm({ isPro, service, mine = [] }: Props) {
           </Link>
           , with checkout built in. Services start at ${SERVICE_MIN_PRICE_USD}. ugig takes {FEE_PERCENT}% of each sale.
         </p>
+        {prefill && (
+          <p className="mt-4 rounded-lg border border-border bg-card p-4 text-sm">
+            We filled in what your ad already says. Check it, then add the steps and questions. When you publish, your ad
+            is updated to match this page, so you won&apos;t have two listings.
+          </p>
+        )}
         {!isPro && (
           <p className="mt-4 rounded-lg border border-border bg-card p-4 text-sm">
             Publishing needs Pro, ${PRO_MONTHLY_PRICE_USD}/month. You can write and save a draft first.{" "}

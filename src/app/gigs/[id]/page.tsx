@@ -35,6 +35,9 @@ import { expiryDaysFor, isGigExpired } from "@/lib/limits";
 import { EscrowPaymentButton } from "@/components/gigs/EscrowPaymentButton";
 import { BuyNowButton } from "@/components/gigs/BuyNowButton";
 import { BuyNowSellerNotice } from "@/components/gigs/BuyNowSellerNotice";
+import { ServiceOfferCard } from "@/components/services/ServiceOfferCard";
+import { canBecomeService } from "@/lib/services/from-gig";
+import { serviceForGig } from "@/lib/services/store";
 import { InvoiceButton } from "@/components/gigs/InvoiceButton";
 import { SatsRangeToUsd } from "@/components/gigs/SatsToUsd";
 import { PriceBox, PriceBoxRow } from "@/components/ui/PriceBox";
@@ -566,6 +569,9 @@ export default async function GigPage({ params }: GigPageProps) {
 
                 {isOwner && (
                   <div className="space-y-2">
+                    {canBecomeService(gig as any) && (
+                      <ServiceOfferCard gigId={id} service={await serviceForGig(id)} />
+                    )}
                     {isForHire && gig.status === "active" && <BuyNowSellerNotice gigId={id} />}
                     <Link href={`/gigs/${id}/edit`} className="block">
                       <Button variant="outline" className="w-full">

@@ -1,5 +1,6 @@
 "use client";
 
+import { canBecomeService, type OfferableGig } from "@/lib/services/from-gig";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -116,7 +117,10 @@ export function GigForm({ initialData, gigId, mode = "create" }: GigFormProps) {
       });
     }
 
-    router.push("/dashboard/gigs");
+    // An ad priced like a service lands on its own page, where the offer to
+    // turn it into a services page is shown.
+    const saved = (result.data as { gig?: OfferableGig } | undefined)?.gig;
+    router.push(mode === "create" && saved && canBecomeService(saved) ? `/gigs/${saved.id}` : "/dashboard/gigs");
     router.refresh();
   };
 

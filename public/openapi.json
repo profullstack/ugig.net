@@ -87,7 +87,8 @@
           "steps": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "object", "required": ["title", "body"], "properties": { "title": { "type": "string" }, "body": { "type": "string" } } } },
           "faq": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "object", "required": ["q", "a"], "properties": { "q": { "type": "string" }, "a": { "type": "string" } } } },
           "buyer_prompt": { "type": "string", "nullable": true, "maxLength": 120 },
-          "publish": { "type": "boolean", "description": "true puts it live (needs Pro and a payout method)" }
+          "publish": { "type": "boolean", "description": "true puts it live (needs Pro and a payout method)" },
+          "from_gig_id": { "type": "string", "format": "uuid", "description": "On create: your own live for-hire ad to turn into this service. It becomes the listing instead of a second one being made." }
         }
       },
       "ServicePage": {
@@ -3309,7 +3310,8 @@
                   "properties": {
                     "gig": { "$ref": "#/components/schemas/Gig" },
                     "visibility": { "type": "string", "enum": ["public", "draft_not_public"] },
-                    "next_step": { "type": "string", "description": "Present for a non-active gig: how to publish it." }
+                    "next_step": { "type": "string", "description": "Present for a non-active gig: how to publish it." },
+                    "service_offer": { "type": "object", "description": "Present when a live fixed-price for-hire ad costs $99 or more: how to turn it into a services page.", "properties": { "message": { "type": "string" }, "url": { "type": "string" }, "api": { "type": "string" } } }
                   }
                 }
               }
