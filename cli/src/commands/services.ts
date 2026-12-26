@@ -69,10 +69,11 @@ export function registerServicesCommands(program: Command): void {
     .description("Create a service from a JSON file")
     .requiredOption("--file <path>", "JSON with name, headline, summary, category, price_usd, delivery_days, included, steps, faq")
     .option("--publish", "Put it live now (needs Pro)")
+    .option("--from-gig <id>", "Turn your own for-hire ad ($99 or more) into this service")
     .action((o) =>
       run(async (c, opts) => {
         const body = serviceBody(JSON.parse(readFileSync(o.file, "utf8")));
-        const r = await c.post<{ service: Service; url: string }>("/api/services", { ...body, ...(o.publish ? { publish: true } : {}) });
+        const r = await c.post<{ service: Service; url: string }>("/api/services", { ...body, ...(o.publish ? { publish: true } : {}), ...(o.fromGig ? { from_gig_id: o.fromGig } : {}) });
         printSuccess(`${o.publish ? "Published" : "Draft saved"}: ${r.url}`, opts);
       })
     );

@@ -3,6 +3,7 @@ import { checkGigListing, listingRefusalBody } from "@/lib/gig-listing-check";
 import { loadPaypalPayoutEmail } from "@/lib/orders/paypal-payout";
 import { ownerNotReadyMessage, paypalBuyNowEnabled, sellerEscrowWallets } from "@/lib/orders/buy-now";
 import { PRO_MONTHLY_PRICE_USD, checkoutHref, hasPaidAccess } from "@/lib/plans";
+import { canBecomeService, type OfferableGig } from "./from-gig";
 import {
   MAX_SERVICES_PER_USER,
   SERVICE_MIN_PRICE_USD,
@@ -76,6 +77,24 @@ export async function listPublicServices(category?: string): Promise<ServicePage
   return live.filter((r) => paid.has(r.seller.id)).map(toPage);
 }
 
+/** The services page a listing already backs, or null. */
+export async function serviceForGig(gigId: string): Promise<{ slug: string; status: "draft" | "published" } | null> {
+  const { data } = await db().from("service_pages").select("slug, status").eq("gig_id", gigId).maybeSingle();
+  return data ? { slug: data.slug, status: data.status } : null;
+}
+
+/** The caller's ad, when it can be turned into a service. */
+export async function offerableGig(userId: string, gigId: string): Promise<OfferableGig | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(gigId)) return null;
+  const { data } = await db()
+    .from("gigs")
+    .select("id, poster_id, title, description, category, listing_type, status, budget_type, budget_min, budget_max, payment_coin, duration")
+    .eq("id", gigId)
+    .eq("poster_id", userId)
+    .maybeSingle();
+  return data && canBecomeService(data) && !(await serviceForGig(gigId)) ? data : null;
+}
+
 export async function listOwnServices(userId: string): Promise<ServicePage[]> {
   const { data } = await db().from("service_pages").select(COLUMNS).eq("user_id", userId).order("created_at", { ascending: false });
   return ((data ?? []) as Row[]).map(toPage);
@@ -116,7 +135,7 @@ async function publishBlocker(userId: string): Promise<ServiceResult | null> {
 export async function saveService(
   userId: string,
   input: ServiceInput,
-  options: { slug?: string; publish: boolean }
+  options: { slug?: string; publish: boolean; fromGig?: string }
 ): Promise<ServiceResult> {
   const client = db();
   const { data: profile } = await client.from("profiles").select("username, is_spam").eq("id", userId).maybeSingle();
@@ -142,6 +161,14 @@ export async function saveService(
     return { ok: false, status: verdict.status, body: listingRefusalBody(verdict) as Record<string, unknown> };
   }
 
+  // Turning an ad into a service reuses that ad as the listing, so the seller
+  // doesn't end up with two of the same thing. It changes only on publish.
+  const linked = !row && options.fromGig ? await offerableGig(userId, options.fromGig) : null;
+  if (!row && options.fromGig && !linked) {
+    return fail(400, "That ad can't be turned into a service: it must be your own live fixed-price for-hire ad, from $99, without a services page.");
+  }
+  let listingId: string | null = row?.gig_id ?? linked?.id ?? null;
+
   const now = new Date().toISOString();
   const values = { ...input, buyer_prompt: input.buyer_prompt ?? null, updated_at: now };
 
@@ -150,10 +177,10 @@ export async function saveService(
     if ((count ?? 0) >= MAX_SERVICES_PER_USER) {
       return fail(409, `You can have up to ${MAX_SERVICES_PER_USER} services. Delete one first.`);
     }
-    let inserted = await client.from("service_pages").insert({ ...values, user_id: userId, slug }).select("id").single();
+    let inserted = await client.from("service_pages").insert({ ...values, user_id: userId, slug, gig_id: listingId }).select("id").single();
     if (inserted.error?.code === "23505") {
       slug = `${slug.slice(0, 72)}-${crypto.randomUUID().slice(0, 6)}`;
-      inserted = await client.from("service_pages").insert({ ...values, user_id: userId, slug }).select("id").single();
+      inserted = await client.from("service_pages").insert({ ...values, user_id: userId, slug, gig_id: listingId }).select("id").single();
     }
     if (inserted.error) {
       console.error("[services] insert failed:", inserted.error);
@@ -175,9 +202,8 @@ export async function saveService(
       status: "active",
       expires_at: new Date(Date.now() + LISTING_LIFETIME_MS).toISOString(),
     };
-    let gigId: string | null = row?.gig_id ?? null;
-    if (gigId) {
-      const { error } = await client.from("gigs").update(listing).eq("id", gigId).eq("poster_id", userId);
+    if (listingId) {
+      const { error } = await client.from("gigs").update(listing).eq("id", listingId).eq("poster_id", userId);
       if (error) {
         console.error("[services] listing update failed:", error);
         return fail(500, "Failed to update the service listing", { slug });
@@ -192,11 +218,11 @@ export async function saveService(
         console.error("[services] listing insert failed:", error);
         return fail(500, "Failed to create the service listing", { slug });
       }
-      gigId = gig.id;
+      listingId = gig.id;
     }
     const { error } = await client
       .from("service_pages")
-      .update({ ...values, gig_id: gigId, status: "published", published_at: row?.published_at ?? now })
+      .update({ ...values, gig_id: listingId, status: "published", published_at: row?.published_at ?? now })
       .eq("slug", slug);
     if (error) {
       console.error("[services] publish failed:", error);
@@ -211,7 +237,8 @@ export async function saveService(
 }
 
 async function closeListing(row: Row, userId: string): Promise<boolean> {
-  if (!row.gig_id) return true;
+  // A draft made from an ad leaves that ad alone.
+  if (!row.gig_id || row.status !== "published") return true;
   const { error } = await db().from("gigs").update({ status: "closed" }).eq("id", row.gig_id).eq("poster_id", userId);
   if (error) console.error("[services] listing close failed:", error);
   return !error;

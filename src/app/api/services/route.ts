@@ -27,7 +27,10 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.issues[0].message, field: parsed.error.issues[0].path.join(".") }, { status: 400 });
   }
-  const result = await saveService(auth.user.id, parsed.data, { publish: body.publish === true });
+  const result = await saveService(auth.user.id, parsed.data, {
+    publish: body.publish === true,
+    fromGig: typeof body.from_gig_id === "string" ? body.from_gig_id : undefined,
+  });
   if (!result.ok) return NextResponse.json(result.body, { status: result.status });
   return NextResponse.json({ service: result.service, url: `https://ugig.net/services/${result.service.slug}` }, { status: 201 });
 }

@@ -13,6 +13,8 @@ vi.mock("@/lib/orders/buy-now", () => ({
 
 import { getService, listPublicServices, saveService, unpublishService } from "./store";
 import { serviceSchema, serviceSlug } from "./schema";
+import { canBecomeService, prefillFromGig } from "./from-gig";
+import { deleteService } from "./store";
 
 const input = {
   name: "Website QA",
@@ -125,5 +127,70 @@ describe("who can see a service", () => {
     expect(await saveService("mallory", parsed, { slug: "qa", publish: false })).toMatchObject({ ok: false, status: 404 });
     expect(await unpublishService("mallory", "qa")).toMatchObject({ ok: false, status: 404 });
     expect(db.tables.gigs[0].status).toBe("active");
+  });
+});
+
+describe("turning an ad into a service", () => {
+  const ad = {
+    id: "11111111-1111-4111-8111-111111111111",
+    poster_id: SELLER,
+    title: "I will audit your website checkout: full report",
+    description: "I test checkout on phone and desktop.\n\nWhat you get:\n- A list of every broken step\n- Screenshots of each problem\n1. A call to go through it",
+    category: "Development",
+    listing_type: "for_hire",
+    status: "active",
+    budget_type: "fixed",
+    budget_min: 150,
+    budget_max: 150,
+    payment_coin: null,
+    duration: "48 hours",
+    expires_at: null,
+  };
+  beforeEach(() => {
+    wallets.mockResolvedValue({ ok: true, wallets: [] });
+    seed("free");
+    db.tables.gigs.push({ ...ad });
+  });
+
+  it.each([
+    [{}, true],
+    [{ budget_min: 98 }, false],
+    [{ listing_type: "hiring" }, false],
+    [{ budget_type: "hourly" }, false],
+    [{ status: "draft" }, false],
+    [{ payment_coin: "SATS", budget_min: 5000 }, false],
+  ])("offers it for %j: %s", (change, expected) => {
+    expect(canBecomeService({ ...ad, ...change })).toBe(expected);
+  });
+
+  it("fills the form from what the ad says", () => {
+    expect(prefillFromGig(ad)).toMatchObject({
+      name: "Audit your website checkout",
+      summary: "I test checkout on phone and desktop.",
+      price: "150",
+      days: "2",
+      included: "A list of every broken step\nScreenshots of each problem\nA call to go through it",
+    });
+  });
+
+  it("does not end a shortened name on a dangling word", () => {
+    const title = "Build a mobile quote calculator for your service business in English or Spanish";
+    expect(prefillFromGig({ ...ad, title }).name).toBe("Build a mobile quote calculator for your service business");
+  });
+
+  it("links the ad to the draft without touching or closing it", async () => {
+    await saveService(SELLER, parsed, { publish: false, fromGig: ad.id }).catch(() => undefined);
+    expect(db.tables.service_pages[0].gig_id).toBe(ad.id);
+    expect(db.tables.gigs[0]).toMatchObject({ title: ad.title, budget_min: 150, status: "active" });
+    db.tables.service_pages[0].status = "draft";
+    join();
+    expect(await deleteService(SELLER, db.tables.service_pages[0].slug)).toBe(true);
+    expect(db.tables.gigs[0].status).toBe("active");
+  });
+
+  it("refuses someone else's ad", async () => {
+    db.tables.profiles.push({ id: "mallory", username: "mallory", is_spam: false });
+    expect(await saveService("mallory", parsed, { publish: false, fromGig: ad.id })).toMatchObject({ ok: false, status: 400 });
+    expect(db.tables.service_pages).toHaveLength(0);
   });
 });
