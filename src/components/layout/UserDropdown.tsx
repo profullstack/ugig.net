@@ -89,7 +89,7 @@ export function UserDropdown({ username, fullName, avatarUrl }: UserDropdownProp
           height={32}
           className="h-8 w-8 rounded-full object-cover"
         />
-        <span className="text-sm font-medium hidden sm:block">{username}</span>
+        <span className="text-sm font-medium hidden xl:block">{username}</span>
       </button>
 
       {isOpen && (

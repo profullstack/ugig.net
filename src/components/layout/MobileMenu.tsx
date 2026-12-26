@@ -70,7 +70,7 @@ export function MobileMenu({ isAuthenticated = false }: MobileMenuProps) {
   }, []);
 
   return (
-    <div className="sm:hidden relative" ref={menuRef}>
+    <div className="lg:hidden relative" ref={menuRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
         className="p-2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"

@@ -12,7 +12,7 @@ vi.mock("@/lib/orders/buy-now", () => ({
 }));
 
 import { getService, listPublicServices, saveService, unpublishService } from "./store";
-import { serviceSchema, serviceSlug } from "./schema";
+import { serviceGigFields, serviceSchema, serviceSlug } from "./schema";
 import { canBecomeService, prefillFromGig } from "./from-gig";
 import { deleteService } from "./store";
 
@@ -68,6 +68,14 @@ describe("service rules", () => {
     expect(serviceSlug("Website QA!", "Alice")).toBe("website-qa-alice");
     expect(serviceSlug("new", "")).toBe("service-new");
     expect(serviceSlug("修复", "")).toMatch(/^[a-z0-9-]{3,}$/);
+  });
+});
+
+describe("listing title", () => {
+  it("joins the name and headline without repeating the name", () => {
+    expect(serviceGigFields(parsed, "x").title).toBe("Website QA: Find what is broken on your site before customers do");
+    const same = { ...parsed, name: "Audit your checkout", headline: "Audit your checkout: full report" };
+    expect(serviceGigFields(same, "x").title).toBe("Audit your checkout: full report");
   });
 });
 
