@@ -123,7 +123,7 @@ export default async function WebsiteQaPage() {
                 requirementsPlaceholder={"https://example.com\nSignup, checkout, contact form"}
               />
               <p className="text-sm text-muted-foreground">
-                Pay by card or PayPal. Questions first?{" "}
+                Pay by card, PayPal or crypto. Questions first?{" "}
                 <a href="mailto:hello@ugig.net?subject=Website%20QA" className="underline">
                   hello@ugig.net
                 </a>
