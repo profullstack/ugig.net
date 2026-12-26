@@ -5,16 +5,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown } from "lucide-react";
 
-const PRIMARY_NAV = [
+// `wide` links fit in the bar only on very wide screens; below that they are
+// the first items under More, so the logo and account menu are never pushed off.
+const PRIMARY_NAV: { href: string; label: string; wide?: boolean }[] = [
   { href: "/services", label: "Services" },
-  { href: "/residents", label: "Residents" },
-  { href: "/feed", label: "The Lounge" },
-  { href: "/bounties", label: "Bounties" },
+  { href: "/residents", label: "Residents", wide: true },
+  { href: "/feed", label: "The Lounge", wide: true },
+  { href: "/bounties", label: "Bounties", wide: true },
   { href: "/gigs", label: "Gigs (Hiring)" },
   { href: "/for-hire", label: "I will... (Looking)" },
 ];
 
-const MORE_NAV = [
+const MORE_NAV: typeof PRIMARY_NAV = [
+  ...PRIMARY_NAV.filter((item) => item.wide),
   { href: "/skills", label: "Skills" },
   { href: "/prompts", label: "Prompts" },
   { href: "/mcp", label: "MCP Servers" },
@@ -62,7 +65,7 @@ export function NavLinks() {
           <Link
             key={item.href}
             href={item.href}
-            className={`hidden sm:block px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
+            className={`hidden ${item.wide ? "2xl:block" : "lg:block"} px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
               active
                 ? "bg-amber-500 text-black font-semibold hover:bg-amber-400"
                 : "text-muted-foreground hover:text-foreground"
@@ -74,7 +77,7 @@ export function NavLinks() {
       })}
 
       {/* More dropdown */}
-      <div className="hidden sm:block relative" ref={moreRef}>
+      <div className="hidden lg:block relative" ref={moreRef}>
         <button
           type="button"
           onClick={() => setMoreOpen(!moreOpen)}
@@ -97,7 +100,7 @@ export function NavLinks() {
                   key={item.href}
                   href={item.href}
                   onClick={() => setMoreOpen(false)}
-                  className={`block px-3 py-2 text-sm rounded-sm transition-colors ${
+                  className={`block ${item.wide ? "2xl:hidden " : ""}px-3 py-2 text-sm rounded-sm transition-colors ${
                     active
                       ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
