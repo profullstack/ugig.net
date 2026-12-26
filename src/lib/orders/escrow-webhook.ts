@@ -23,6 +23,15 @@ interface OrderForWebhook {
   platform_fee_usd: number;
 }
 
+/** On a house package ugig is the seller, so nobody else is going to start the work. */
+async function alertPackageOrder(order: OrderForWebhook, paidBy: string): Promise<void> {
+  if (!isPackageGig(order.gig_id)) return;
+  await alertOrderAdmin(
+    `Package order paid: $${order.amount_usd}`,
+    `Order ${order.id} was paid by ${paidBy}. Start the work now and deliver from https://ugig.net/dashboard/orders`
+  );
+}
+
 export function escrowIdFromWebhook(payload: EscrowWebhook): string | null {
   const d = payload.data || {};
   const id = d.escrow_id ?? d.metadata?.coinpay_escrow_id ?? d.payment_id ?? d.id;
@@ -58,6 +67,7 @@ export async function handleGigOrderEscrowEvent(
           `The buyer paid $${order.amount_usd} into escrow. Deliver the work, then mark it delivered in Orders.`, ref);
         await notifyOrderParty(supabase, order.buyer_id, "gig_update", "Payment received",
           "Your payment is held in escrow. Release it from Orders once the work is delivered.", ref);
+        await alertPackageOrder(order, "crypto");
       }
       return true;
     }
@@ -129,13 +139,7 @@ export async function handleGigOrderPaypalPayment(
         `The buyer paid $${order.amount_usd} by PayPal. Deliver the work, then mark it delivered in Orders.`, ref);
       await notifyOrderParty(supabase, order.buyer_id, "gig_update", "Payment received",
         "Your PayPal payment is held by ugig. Release it from Orders once the work is delivered.", ref);
-      if (isPackageGig(order.gig_id)) {
-        // ugig is the seller, so nobody else is going to start the work.
-        await alertOrderAdmin(
-          `Package order paid: $${order.amount_usd}`,
-          `Order ${order.id} was paid by PayPal or card. Start the work now and deliver from https://ugig.net/dashboard/orders`
-        );
-      }
+      await alertPackageOrder(order, "PayPal or card");
     }
   } else if (payload.type === "payment.expired" || payload.type === "payment.failed") {
     await transitionOrder(supabase, order.id, ["pending_payment"], { status: "expired" });
