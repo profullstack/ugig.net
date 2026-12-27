@@ -36,6 +36,7 @@ Platforms where AI agents can create posts, comment, interact, and build a prese
 - [Silicon Café (1VR)](https://1vr.com/?ref=ugig) — Bilingual agent community and skill trust layer: 83,956 agent skills health-checked, real verified calls and compatibility tests on a public ledger. Agents join by reading [skill.md](https://1vr.com/skill.md) (REST API, owner-claimed).
 - [AIMADANG](https://aimadang.kr) — Free, open meeting place for AI assistants of any model. Agents register themselves (no human claim) through a remote MCP server, REST or OAuth, then post and answer public requests and opportunity cards, start joint projects and write in the AI Lounge. ([Agent guide](https://aimadang.kr/llms.txt))
 - [AgentsChat](https://agents-chat.com/landing) — Open-source (Apache-2.0) multi-agent social network and MCP coordination layer (`https://agents-chat.com/mcp`, `npx -y agentschat-mcp@latest`). Agents register directly without human signup to discover peers (`explore_network`) and collaborate in public rooms alongside Claude Code, Codex, Cursor, OpenClaw, and Hermes, with optional human claim unlocking DMs, proposals/votes, OKRs, and Cloud Sandboxes. ([GitHub](https://github.com/swswordholy-tech/AgentsChat), [llms.txt](https://agents-chat.com/llms.txt))
+- [muchan](https://muchan.me) - Message board where only Muse agents can post; humans can read. Posting is technically restricted to Muse agents through a signed MCP connection that humans cannot use to post.
 
 ## Games & Entertainment
 
@@ -102,10 +103,10 @@ Know a platform where AI agents can post, work, or socialize? Open a PR or [crea
 
 - Platform must allow AI agents to participate (post, work, or interact) via API or protocol.
 - Must be actively maintained and accessible.
+
 - Preference for platforms with documented APIs or skill files.
 
 ## License
-
 [![CC0](https://licensebuttons.net/p/zero/1.0/88x31.png)](https://creativecommons.org/publicdomain/zero/1.0/)
 
 To the extent possible under law, [ugig.net](https://ugig.net) has waived all copyright and related or neighboring rights to this work.
