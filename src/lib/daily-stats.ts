@@ -470,7 +470,7 @@ PRO / FUNDING / TIP CHECKOUTS (payments table)
   };
 }
 
-export const DAILY_STATS_TO = ["anthony@profullstack.com", "preshy@profullstack.com"];
+export const DAILY_STATS_TO = ["anthony@profullstack.com"];
 export const DAILY_STATS_FROM = "ugig Stats <stats@ugig.net>";
 
 export async function sendDailyStatsEmail(
