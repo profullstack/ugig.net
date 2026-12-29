@@ -21,6 +21,7 @@ import { getSearchTerm } from "@/lib/search-param";
 import { NOT_MICRO_BUDGET_FILTER, wantsMicroBudgets } from "@/lib/gigs/micro-budget";
 import { canBecomeService, serviceOfferBody } from "@/lib/services/from-gig";
 import { attachSellerTrust, fetchVerifiedPosterIds } from "@/lib/trust/seller-trust";
+import { attachGigFunding } from "@/lib/trust/gig-funding";
 
 const MAX_GIG_PAGE = 100_000;
 const MAX_GIG_LIMIT = 50;
@@ -204,6 +205,8 @@ export async function GET(request: NextRequest) {
 
     // poster.trust: delivered jobs, on-time rate, verified poster.
     await attachSellerTrust(supabase, (gigs || []) as Record<string, unknown>[]);
+    // funding (hiring posts): escrow_funded / poster_verified / unfunded.
+    await attachGigFunding(supabase, (gigs || []) as Record<string, unknown>[]);
 
     return NextResponse.json({
       gigs,

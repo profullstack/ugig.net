@@ -16,6 +16,8 @@ import { ZapButton } from "@/components/zaps/ZapButton";
 import { isGigBoosted } from "@/lib/boost";
 import { SellerTrustBadge, VerifiedPosterBadge } from "@/components/trust/SellerTrustBadge";
 import type { SellerTrust } from "@/lib/trust/seller-trust";
+import { GigFundingBadge } from "@/components/trust/GigFundingBadge";
+import type { GigFunding } from "@/lib/trust/gig-funding";
 import { isPricedPaymentCoin } from "@/lib/gigs/payment-coin";
 
 export type GigCardData = Gig & {
@@ -23,6 +25,8 @@ export type GigCardData = Gig & {
     /** Set by fetchGigs / the gigs API; absent when unknown. */
     trust?: SellerTrust;
   };
+  /** Hiring posts only: escrow funded / verified poster / unfunded. */
+  funding?: GigFunding;
 };
 
 interface GigCardProps {
@@ -162,7 +166,10 @@ export function GigCard({
         {isForHire ? (
           <SellerTrustBadge trust={poster?.trust} />
         ) : (
-          <VerifiedPosterBadge trust={poster?.trust} />
+          <>
+            <VerifiedPosterBadge trust={poster?.trust} />
+            <GigFundingBadge funding={gig.funding} />
+          </>
         )}
         {!isForHire && !isPricedPaymentCoin(gig.payment_coin) && (
           <Badge

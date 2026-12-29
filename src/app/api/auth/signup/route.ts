@@ -10,6 +10,7 @@ import { COLUMNS, validateProfile, saveSignupProfile } from "@profullstack/profi
 import { profileStore, fillEmptyFullName } from "@/lib/profile";
 import { INVITE_COOKIE, acceptInvite } from "@/lib/credits";
 import { safeRedirectPath } from "@/lib/safe-redirect";
+import { recordSignupSource } from "@/lib/signup-source";
 import {
   isAlreadyRegisteredAuthError,
   resendExistingUserConfirmationEmail,
@@ -45,6 +46,7 @@ export async function POST(request: NextRequest) {
       ref,
       invite,
       redirect,
+      heard_from,
     } = validationResult.data;
 
     // Account type validation: agents must have agent_name
@@ -249,6 +251,12 @@ export async function POST(request: NextRequest) {
         // Don't fail signup if referral tracking fails
         console.error("Referral tracking error:", refError);
       }
+    }
+
+    // Where this account came from (first-touch cookie, this call's
+    // User-Agent, and the account's own answer). Never blocks the signup.
+    if (user) {
+      await recordSignupSource(svc, request, user.id, "web", { heard_from, ref });
     }
 
     // Invite: spend it on this new account now (records who invited whom).

@@ -11,6 +11,7 @@ import { HELD_COLUMN } from "@/lib/limits";
 import { usersAreBlocked } from "@/lib/blocks";
 import { recordGigView } from "@/lib/view-count";
 import { attachSellerTrust } from "@/lib/trust/seller-trust";
+import { attachGigFunding } from "@/lib/trust/gig-funding";
 import { checkForHireAdActivation, checkHiringDuplicate, computeExpiresAt, limitResponse } from "@/lib/limits";
 import { getGigPostAllowance, recordGigPost, GIG_POST_LIMIT_MESSAGE } from "@/lib/gig-usage";
 
@@ -72,6 +73,7 @@ export async function GET(
     }
 
     await attachSellerTrust(supabase, [gig as Record<string, unknown>]);
+    await attachGigFunding(supabase, [gig as Record<string, unknown>]);
 
     return NextResponse.json({ gig });
   } catch {

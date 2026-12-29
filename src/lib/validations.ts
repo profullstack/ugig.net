@@ -34,6 +34,8 @@ export const signupSchema = z
     invite: z.string().max(64).optional(),
     // Where to land after the email is confirmed (checked by safeRedirectPath).
     redirect: z.string().max(2048).optional(),
+    // Optional: where the account heard about ugig (kept in signup_sources).
+    heard_from: z.string().max(200).optional(),
   })
   .refine(
     (data) => {

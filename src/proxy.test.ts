@@ -89,3 +89,32 @@ describe("proxy polling throttle", () => {
     }
   });
 });
+
+describe("proxy first-touch cookie", () => {
+  let run: (request: NextRequest) => Promise<NextResponse>;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    const { proxy } = await import("./proxy");
+    // The pass-through response is a NextResponse: that is where cookies live.
+    run = async (request) => (await proxy(request)) as NextResponse;
+  });
+
+  it("remembers a campaign tag on a page view", async () => {
+    const res = await run(get("/for-hire?utm_source=chatgpt.com", "10.8.0.1"));
+    const cookie = res.cookies.get("ugig_src");
+    expect(cookie?.value).toContain("utm_source=chatgpt.com");
+    expect(cookie?.value).toContain("landing_path=%2Ffor-hire");
+    expect(cookie?.httpOnly).toBe(true);
+  });
+
+  it("does not overwrite an earlier first touch", async () => {
+    const res = await run(get("/?utm_source=later", "10.8.0.2", "ugig_src=utm_source%3Dfirst"));
+    expect(res.cookies.get("ugig_src")).toBeUndefined();
+  });
+
+  it("sets nothing for API calls or visits with no signal", async () => {
+    expect((await run(get("/api/gigs?utm_source=x", "10.8.0.3"))).cookies.get("ugig_src")).toBeUndefined();
+    expect((await run(get("/gigs", "10.8.0.4"))).cookies.get("ugig_src")).toBeUndefined();
+  });
+});
