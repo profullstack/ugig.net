@@ -4,6 +4,7 @@ import { excludeBlocked } from "@/lib/blocks";
 import { BOOST_ACTIVE_MS } from "@/lib/boost";
 import { NOT_MICRO_BUDGET_FILTER } from "@/lib/gigs/micro-budget";
 import { attachSellerTrust } from "@/lib/trust/seller-trust";
+import { attachGigFunding } from "@/lib/trust/gig-funding";
 
 // Shared gig-listing fetch used by /gigs and /for-hire. Beyond the usual filters
 // and sorting it pins "active" boosts (boosted within BOOST_ACTIVE_MS) to the very
@@ -132,6 +133,7 @@ export async function fetchGigs(
     verifiedOnly,
   });
   await attachSellerTrust(supabase, result.gigs);
+  await attachGigFunding(supabase, result.gigs);
   return result;
 }
 

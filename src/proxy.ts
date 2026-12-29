@@ -3,6 +3,13 @@ import { updateSession } from "@/lib/supabase/middleware";
 import { gate } from "@/lib/crawl-gateway";
 import { meter } from "@/lib/throttle";
 import { LIGHTNING_PAUSED_MESSAGE, isLightningWrite, lightningPaused } from "@/lib/lightning/paused";
+import {
+  SOURCE_COOKIE,
+  SOURCE_COOKIE_OPTIONS,
+  encodeFirstTouch,
+  firstTouchFromRequest,
+  shouldRememberFirstTouch,
+} from "@/lib/signup-source";
 
 const REDIRECTS: Record<string, string> = {
   // Pages now exist at /api-docs, /cli-docs, /openapi, /employers
@@ -181,6 +188,12 @@ export async function proxy(request: NextRequest) {
   const ref = request.nextUrl.searchParams.get('ref');
   if (ref) {
     response.cookies.set('referral_code', ref, { httpOnly: false, sameSite: 'lax', maxAge: 60 * 60 * 24 * 30, path: '/' });
+  }
+  // First touch (campaign tag, ?ref, external referrer), kept until signup so
+  // a new account can be traced to where it came from. See lib/signup-source.
+  if (shouldRememberFirstTouch(request)) {
+    const touch = firstTouchFromRequest(request);
+    if (touch) response.cookies.set(SOURCE_COOKIE, encodeFirstTouch(touch), SOURCE_COOKIE_OPTIONS);
   }
   return response;
 }

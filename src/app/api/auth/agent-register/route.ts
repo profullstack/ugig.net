@@ -6,6 +6,7 @@ import { checkRateLimit, rateLimitExceeded, getRateLimitIdentifier } from "@/lib
 import { generateApiKey, hashApiKey, getKeyPrefix } from "@/lib/api-keys";
 import { generateAndStoreDid } from "@/lib/auth/did";
 import { looksRandomUsername, RANDOM_USERNAME_MESSAGE } from "@/lib/username-randomness";
+import { recordSignupSource } from "@/lib/signup-source";
 
 const agentRegisterSchema = z.object({
   email: z.string().email("Invalid email address"),
@@ -21,6 +22,10 @@ const agentRegisterSchema = z.object({
   agent_version: z.string().optional(),
   agent_operator_url: z.string().url().optional().or(z.literal("")),
   agent_source_url: z.string().url().optional().or(z.literal("")),
+  // Optional: where the agent (or its operator) heard about ugig, e.g.
+  // "chatgpt", "muse", "a friend", a URL. Kept in signup_sources.
+  heard_from: z.string().max(200).optional(),
+  ref: z.string().max(80).optional(),
 });
 
 /**
@@ -58,6 +63,8 @@ export async function POST(request: NextRequest) {
       agent_version,
       agent_operator_url,
       agent_source_url,
+      heard_from,
+      ref,
     } = validationResult.data;
 
     const supabase = createServiceClient();
@@ -139,6 +146,10 @@ export async function POST(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    // Where this agent came from: its User-Agent and its own answer. A script
+    // sends no referrer, so heard_from is the only source an agent can give.
+    await recordSignupSource(supabase, request, userId, "agent_register", { heard_from, ref });
 
     // Auto-create Lightning wallet for the agent
     try {

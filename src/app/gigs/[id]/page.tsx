@@ -19,6 +19,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionBlockedIds, usersAreBlocked } from "@/lib/blocks";
 import { recordGigView } from "@/lib/view-count";
 import { fetchSellerTrust } from "@/lib/trust/seller-trust";
+import { fetchGigFundingRows, toGigFunding } from "@/lib/trust/gig-funding";
+import { GigFundingBadge, UnfundedNotice } from "@/components/trust/GigFundingBadge";
 import { fetchRelatedGigs } from "@/lib/gigs/related-gigs";
 import { SellerTrustBadge, VerifiedPosterBadge } from "@/components/trust/SellerTrustBadge";
 import { Button } from "@/components/ui/button";
@@ -122,10 +124,11 @@ export default async function GigPage({ params }: GigPageProps) {
 
   // Seller track record for the sidebar, and a few less-seen listings in the
   // same category (new listings sink off page one of /for-hire within a day).
-  const [posterTrust, relatedGigs] = await Promise.all([
+  const [posterTrust, fundingRows, relatedGigs] = await Promise.all([
     poster?.id
       ? fetchSellerTrust(supabase, [poster.id]).then((m) => m.get(poster.id) ?? null)
       : Promise.resolve(null),
+    isForHire ? Promise.resolve(null) : fetchGigFundingRows(supabase, [gig.id]),
     getSessionBlockedIds(supabase).then((blocked) =>
       fetchRelatedGigs(
         supabase,
@@ -134,6 +137,14 @@ export default async function GigPage({ params }: GigPageProps) {
       )
     ),
   ]);
+
+  // Hiring posts: is there money behind this one? Unknown (a failed lookup, or
+  // no poster history and no escrow) shows nothing.
+  const fundingRow = fundingRows?.get(gig.id);
+  const funding =
+    !isForHire && fundingRows && (fundingRow || posterTrust)
+      ? toGigFunding(fundingRow, posterTrust)
+      : null;
 
   // Get current user to check if they can apply
   const {
@@ -521,6 +532,7 @@ export default async function GigPage({ params }: GigPageProps) {
 
               {gig.status === "active" && !isOwner && (
                   <>
+                    <UnfundedNotice funding={funding} />
                     {isForHire && gig.budget_type === "fixed" && (
                       <BuyNowButton gigId={id} loggedIn={!!user} />
                     )}
@@ -637,7 +649,10 @@ export default async function GigPage({ params }: GigPageProps) {
                   {isForHire ? (
                     <SellerTrustBadge trust={posterTrust} />
                   ) : (
-                    <VerifiedPosterBadge trust={posterTrust} />
+                    <>
+                      <VerifiedPosterBadge trust={posterTrust} />
+                      <GigFundingBadge funding={funding} />
+                    </>
                   )}
                 </div>
                 <p className="text-sm text-muted-foreground mt-4">
