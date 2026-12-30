@@ -344,7 +344,10 @@ export function EscrowPaymentButton({
       <div className="border border-border rounded-lg p-4 space-y-3">
         <p className="font-medium text-sm">Select payment currency</p>
         <div className="grid grid-cols-2 gap-2">
-          {(Object.entries(SUPPORTED_CURRENCIES) as [SupportedCurrency, { name: string }][]).map(
+          {(Object.entries(SUPPORTED_CURRENCIES) as [SupportedCurrency, { name: string }][])
+            // Nano is a payout wallet coin (invoices, bounties); escrow does not take it.
+            .filter(([key]) => key !== "nano")
+            .map(
             ([key, { name }]) => (
               <button
                 key={key}

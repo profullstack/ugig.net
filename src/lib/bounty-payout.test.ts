@@ -86,3 +86,21 @@ describe("bountyPayoutReadiness", () => {
     expect(r.message).toMatch(/FLAPJAX/);
   });
 });
+
+describe("Nano (XNO) bounties", () => {
+  const NANO = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3";
+
+  it("pays an XNO bounty to the winner's own Nano wallet", () => {
+    const coin = bountyPayoutCoin("XNO");
+    expect(coin).toEqual({ kind: "currency", currency: "nano" });
+    const w = pickBountyPayoutWallet({
+      coin,
+      linkWallets: null,
+      profileWalletAddresses: [
+        { currency: "sol", address: SOL, is_preferred: true },
+        { currency: "nano", address: NANO },
+      ],
+    });
+    expect(w).toMatchObject({ currency: "nano", address: NANO, source: "profile", exact: true });
+  });
+});

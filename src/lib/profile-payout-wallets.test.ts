@@ -40,4 +40,11 @@ describe("profile payout wallets", () => {
     expect(profilePayoutWallets(null)).toEqual([]);
     expect(profilePayoutWallets({})).toEqual([]);
   });
+
+  it("pays a Nano (XNO) wallet under the nano key", () => {
+    const NANO = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3";
+    expect(payoutCurrencyKey("NANO")).toBe("nano");
+    expect(checkPayoutWallet({ currency: "nano", address: NANO })).toEqual({ ok: true, currency: "nano", address: NANO });
+    expect(checkPayoutWallet({ currency: "nano", address: EVM })).toEqual({ ok: false, reason: "invalid_address" });
+  });
 });

@@ -227,6 +227,7 @@ export const SUPPORTED_CURRENCIES = {
   btc: { name: "Bitcoin", symbol: "BTC" },
   bch: { name: "Bitcoin Cash", symbol: "BCH" },
   eth: { name: "Ethereum", symbol: "ETH" },
+  nano: { name: "Nano", symbol: "XNO" },
 } as const;
 
 export type SupportedCurrency = keyof typeof SUPPORTED_CURRENCIES;
@@ -313,6 +314,7 @@ export function coinToPaymentCurrency(coin: SupportedCoin): SupportedCurrency | 
   if (symbol === "ETH") return "eth";
   if (symbol === "POL" || symbol === "MATIC") return "pol";
   if (symbol === "SOL") return "sol";
+  if (symbol === "NANO" || symbol === "XNO") return "nano";
   if (symbol === "USDT") {
     if (chain === "POL" || chain === "POLYGON" || chain === "MATIC") return "usdt_pol";
     if (chain === "SOL" || chain === "SOLANA") return "usdt_sol";
@@ -341,6 +343,7 @@ export function preferredCoinToPaymentCurrency(
   if (symbol === "ETH") return "eth";
   if (symbol === "POL" || symbol === "MATIC") return "pol";
   if (symbol === "SOL") return "sol";
+  if (symbol === "NANO" || symbol === "XNO") return "nano";
   if (symbol === "USDT") return "usdt";
   if (symbol === "USDC") return "usdc_sol";
 
@@ -530,6 +533,11 @@ export function validateCoinpayReceivingAddress(
 
   if (currency === "btc") {
     return /^(bc1[a-z0-9]{25,90}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(value);
+  }
+
+  if (currency === "nano") {
+    // nano_ (or legacy xrb_) + 60 base32 characters; CoinPay checks the checksum.
+    return /^(nano|xrb)_[13][13-9a-km-uw-z]{59}$/i.test(value);
   }
 
   if (currency === "bch") {
