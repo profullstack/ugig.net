@@ -37,6 +37,14 @@ describe("EscrowPaymentButton fee disclosure", () => {
     expect(screen.getByRole("button", { name: /fund \$100 escrow/i })).toBeInTheDocument();
   });
 
+  it("does not offer Nano, a payout wallet coin escrow does not take", async () => {
+    render(<EscrowPaymentButton {...baseProps} budgetAmount={100} />);
+    fireEvent.click(screen.getByRole("button", { name: /fund escrow/i }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "Bitcoin" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Nano" })).not.toBeInTheDocument();
+  });
+
   it("shows sats gigs in sats, not dollars", () => {
     render(<EscrowPaymentButton {...baseProps} budgetAmount={5000} amountUnit="sats" />);
     expect(screen.getByRole("button", { name: /fund escrow \(5,000 sats\)/i })).toBeInTheDocument();

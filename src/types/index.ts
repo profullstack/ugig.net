@@ -366,4 +366,5 @@ export const WALLET_CURRENCIES = [
   { id: "sol", name: "Solana", symbol: "SOL" },
   { id: "btc", name: "Bitcoin", symbol: "BTC" },
   { id: "eth", name: "Ethereum", symbol: "ETH" },
+  { id: "nano", name: "Nano", symbol: "XNO" },
 ] as const;

@@ -83,9 +83,15 @@ export function toCheckoutCoins(coins: SupportedCoin[]): CheckoutCoin[] {
   return out.sort((a, b) => rank(a.value) - rank(b.value) || a.label.localeCompare(b.label));
 }
 
-/** Used only when CoinPay cannot be reached: the coins ugig has always taken. */
+/**
+ * Used only when CoinPay cannot be reached: the coins ugig has always taken.
+ * Nano is offered only when CoinPay reports it, since ugig's business may hold
+ * no Nano wallet.
+ */
 const FALLBACK_COINS: CheckoutCoin[] = toCheckoutCoins(
-  Object.entries(SUPPORTED_CURRENCIES).map(([symbol, info]) => ({ symbol, name: info.name }))
+  Object.entries(SUPPORTED_CURRENCIES)
+    .filter(([symbol]) => symbol !== "nano")
+    .map(([symbol, info]) => ({ symbol, name: info.name }))
 );
 
 /**

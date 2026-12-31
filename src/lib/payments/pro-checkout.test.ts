@@ -1,5 +1,11 @@
-import { describe, it, expect } from "vitest";
-import { paymentMetadata, toCheckoutCoins } from "./pro-checkout";
+import { describe, it, expect, vi } from "vitest";
+import { getSupportedCoins } from "@/lib/coinpayportal";
+import { listCheckoutCoins, paymentMetadata, resetCheckoutCoinsCache, toCheckoutCoins } from "./pro-checkout";
+
+vi.mock("@/lib/coinpayportal", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/coinpayportal")>()),
+  getSupportedCoins: vi.fn(),
+}));
 
 describe("toCheckoutCoins", () => {
   it("lists every active coin with a wallet, stablecoins first, deduped", () => {
@@ -34,5 +40,25 @@ describe("paymentMetadata", () => {
       plan: "monthly",
       rail: "crypto",
     });
+  });
+});
+
+describe("listCheckoutCoins", () => {
+  it("offers Nano (XNO) only when CoinPay reports it", async () => {
+    vi.mocked(getSupportedCoins).mockResolvedValueOnce({
+      coins: [
+        { symbol: "NANO", name: "Nano (XNO)", is_active: true, has_wallet: true },
+        { symbol: "BTC", name: "Bitcoin", is_active: true, has_wallet: true },
+      ],
+    } as Awaited<ReturnType<typeof getSupportedCoins>>);
+    resetCheckoutCoinsCache();
+    expect((await listCheckoutCoins()).map((c) => c.value)).toEqual(["btc", "nano"]);
+
+    vi.mocked(getSupportedCoins).mockRejectedValueOnce(new Error("CoinPay down"));
+    resetCheckoutCoinsCache();
+    const fallback = (await listCheckoutCoins()).map((c) => c.value);
+    expect(fallback).toContain("btc");
+    expect(fallback).not.toContain("nano");
+    resetCheckoutCoinsCache();
   });
 });

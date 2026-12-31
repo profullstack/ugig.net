@@ -93,7 +93,7 @@ const createInvoiceSchema = z
 
 /** Coins an invoice can pay a profile wallet in, most useful first (for the api_fix hint). */
 const INVOICE_PAYOUT_CURRENCIES: SupportedCurrency[] = [
-  "usdc_sol", "usdc_pol", "usdc_eth", "usdt_eth", "usdt_pol", "usdt_sol", "sol", "pol", "eth", "btc", "bch",
+  "usdc_sol", "usdc_pol", "usdc_eth", "usdt_eth", "usdt_pol", "usdt_sol", "sol", "pol", "eth", "btc", "bch", "nano",
 ];
 
 const COINPAY_WALLET_SETUP_INSTRUCTIONS = [

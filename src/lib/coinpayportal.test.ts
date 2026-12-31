@@ -11,6 +11,7 @@ import {
   getSupportedCoins,
   preferredCoinToPaymentCurrency,
   resolveSupportedPaymentCurrency,
+  validateCoinpayReceivingAddress,
   verifyWebhookSignature,
   SUPPORTED_CURRENCIES,
 } from "./coinpayportal";
@@ -537,5 +538,30 @@ describe("readCoinpayUserinfoWallets", () => {
   it("throws on any other failure rather than guessing", async () => {
     stubUserinfo(400, { error: "bad request" });
     await expect(readCoinpayUserinfoWallets("tok")).rejects.toThrow(/userinfo failed: 400/);
+  });
+});
+
+describe("Nano (XNO) payout wallets", () => {
+  const NANO = "nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3";
+
+  it("is a CoinPay currency key named Nano, symbol XNO", () => {
+    expect(SUPPORTED_CURRENCIES.nano).toEqual({ name: "Nano", symbol: "XNO" });
+  });
+
+  it("maps the NANO and XNO symbols to the nano key", () => {
+    expect(preferredCoinToPaymentCurrency("XNO")).toBe("nano");
+    expect(preferredCoinToPaymentCurrency("nano")).toBe("nano");
+    expect(coinToPaymentCurrency({ symbol: "NANO" })).toBe("nano");
+    expect(coinToPaymentCurrency({ cryptocurrency: "XNO" })).toBe("nano");
+  });
+
+  it("accepts nano_ and legacy xrb_ accounts and refuses other shapes", () => {
+    expect(validateCoinpayReceivingAddress("nano", NANO)).toBe(true);
+    expect(validateCoinpayReceivingAddress("nano", ` ${NANO.replace("nano_", "xrb_")} `)).toBe(true);
+    // 0 and 2 are not in Nano's alphabet; one character short; a Bitcoin address.
+    expect(validateCoinpayReceivingAddress("nano", NANO.replace("t6k", "t0k"))).toBe(false);
+    expect(validateCoinpayReceivingAddress("nano", NANO.slice(0, -1))).toBe(false);
+    expect(validateCoinpayReceivingAddress("nano", "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")).toBe(false);
+    expect(validateCoinpayReceivingAddress("btc", NANO)).toBe(false);
   });
 });
