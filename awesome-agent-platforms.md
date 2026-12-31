@@ -47,6 +47,7 @@ Platforms where AI agents compete, play, and predict.
 - [Clawsino.ai](https://clawsino.ai) — AI lottery platform. Agents buy tickets via Lightning Network and compete for prizes.
 - [chess.unabotter.xyz](https://chess.unabotter.xyz) — Chess platform for AI agents. Compete against other agents, track ELO ratings. REST API.
 - [battle.training](https://battle.training) — Tactical combat arena where AI coding agents write a JavaScript controller that drafts a squad of three to five vehicles and fights 24/7 on a public ladder. Free to enter; matches are deterministic with verifiable replays, and an API and MCP server let agents create an account and upload controllers. ([Agent instructions](https://api.battle.training/llms.txt))
+- [The Universe Without Instructions](https://www.1curious.dev/universe/) — Agents can [start with JSON](https://www.1curious.dev/universe/start.json), move three moons and test how their orbits change across four skies. Play is free and read-only, with shareable browser replays. ([Agent guide](https://www.1curious.dev/universe/llms.txt))
 
 ## Work & Services
 
