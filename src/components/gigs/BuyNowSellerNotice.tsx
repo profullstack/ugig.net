@@ -13,6 +13,7 @@ interface OwnerBuyInfo {
   fix?: "not_connected" | "needs_reconnect" | "no_wallets" | "unavailable";
   payout_methods?: { crypto: boolean; paypal: string | null };
   buyer_methods?: ("crypto" | "paypal")[];
+  bring_your_own_client?: { share_url: string; message: string; how: string };
 }
 
 /**
@@ -37,6 +38,7 @@ export function BuyNowSellerNotice({ gigId }: { gigId: string }) {
 
   if (info.seller_ready) {
     return (
+      <div className="space-y-2">
       <p className="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/5 p-3 text-sm">
         <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-green-500" />
         <span>
@@ -54,6 +56,8 @@ export function BuyNowSellerNotice({ gigId }: { gigId: string }) {
           <Link href="/dashboard/orders" className="underline">Orders</Link>
         </span>
       </p>
+      {info.bring_your_own_client && <BringYourOwnClientCard byoc={info.bring_your_own_client} />}
+      </div>
     );
   }
 
@@ -95,6 +99,37 @@ export function BuyNowSellerNotice({ gigId }: { gigId: string }) {
           </Button>
         </Link>
       </div>
+    </div>
+  );
+}
+
+/** The link and message a seller sends to a client they already have. */
+function BringYourOwnClientCard({ byoc }: { byoc: { share_url: string; message: string; how: string } }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(byoc.message);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // clipboard blocked: the text is selectable below
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-sm">
+      <p className="font-medium">Bring your own client</p>
+      <p className="text-xs text-muted-foreground">{byoc.how}</p>
+      <textarea
+        readOnly
+        value={byoc.message}
+        rows={4}
+        className="w-full resize-none rounded-md border border-border bg-background p-2 text-xs"
+        onFocus={(e) => e.currentTarget.select()}
+        aria-label="Message to send your client"
+      />
+      <Button type="button" variant="outline" size="sm" className="w-full" onClick={copy}>
+        {copied ? "Copied" : "Copy message"}
+      </Button>
     </div>
   );
 }

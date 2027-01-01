@@ -16,6 +16,7 @@ import {
   computeExpiresAt,
   limitResponse,
 } from "@/lib/limits";
+import { bringYourOwnClient } from "@/lib/orders/bring-your-own-client";
 import { getGigPostAllowance, recordGigPost, GIG_POST_LIMIT_MESSAGE } from "@/lib/gig-usage";
 import { getSearchTerm } from "@/lib/search-param";
 import { NOT_MICRO_BUDGET_FILTER, wantsMicroBudgets } from "@/lib/gigs/micro-budget";
@@ -371,7 +372,22 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { gig, visibility: "public", ...(canBecomeService(gig) ? { service_offer: serviceOfferBody(gig.id) } : {}) },
+      {
+        gig,
+        visibility: "public",
+        ...(canBecomeService(gig) ? { service_offer: serviceOfferBody(gig.id) } : {}),
+        // A for-hire ad: the link + message to send a client the seller (or
+        // the agent's owner) already has. GET /api/gigs/<id>/buy says whether
+        // Buy now is on for this listing yet.
+        ...(gig.listing_type === "for_hire"
+          ? {
+              bring_your_own_client: {
+                ...bringYourOwnClient(gig),
+                check_buy_now: `GET /api/gigs/${gig.id}/buy`,
+              },
+            }
+          : {}),
+      },
       { status: 201 }
     );
   } catch {
