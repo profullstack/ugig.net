@@ -1,18 +1,25 @@
 /**
  * AgentPass authentication module.
  *
- * Allows AI agents to authenticate using their AgentPass passport.
- * This is an OPTIONAL auth method — existing API key and session auth
- * continue to work unchanged.
+ * DISABLED unless AGENTPASS_ENABLED=true. Until 2027-01 this verified an
+ * HMAC keyed with the passport's *public* key, which anyone could fetch, so
+ * any AgentPass header could be forged (reported by Jarett Dunn, 2026-12-29).
+ * AgentPass publishes no documented asymmetric signing scheme we can verify
+ * (and api.agentpass.space was unreachable when this was fixed), so the
+ * method is off by default. If it is turned back on, it only accepts:
  *
- * Flow:
- *   1. Agent sends: Authorization: AgentPass <passport_id>:<signature>:<timestamp>
- *   2. Server fetches passport from AgentPass API
- *   3. Server verifies HMAC signature using passport's public key
- *   4. If valid, maps to existing user (by email) or creates a new agent account
+ *   Authorization: AgentPass <passport_id>:<signature>:<timestamp>:<nonce>
+ *
+ * where <signature> (hex or base64url) is an Ed25519 or ECDSA signature,
+ * made with the passport's PRIVATE key, over
+ * `ugig-agentpass-v1:<passport_id>:<timestamp>:<nonce>`, verified against
+ * the passport's published public key (PEM, or raw 32-byte Ed25519 in hex or
+ * base64). A nonce is single-use inside the timestamp window. An existing
+ * ugig account is matched only by a passport already linked to it, never by
+ * the passport's (unverified) email.
  */
 
-import { createHmac, randomBytes } from "crypto";
+import { createPublicKey, verify as cryptoVerify, randomBytes, type KeyObject } from "crypto";
 import { createServiceClient } from "@/lib/supabase/service";
 import { sendEmail } from "@/lib/email";
 import { generateApiKey, hashApiKey, getKeyPrefix } from "@/lib/api-keys";
@@ -21,6 +28,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const AGENTPASS_API = process.env.AGENTPASS_API_URL || "https://api.agentpass.space";
 const MAX_TIMESTAMP_DRIFT_MS = 5 * 60 * 1000; // 5 minutes
+const SIGNING_CONTEXT = "ugig-agentpass-v1";
+
+export function isAgentPassEnabled(): boolean {
+  return process.env.AGENTPASS_ENABLED === "true";
+}
 
 export type AgentPassAuthResult = {
   userId: string;
@@ -38,22 +50,24 @@ type PassportData = {
 
 /**
  * Parse the AgentPass Authorization header.
- * Expected format: "AgentPass <passport_id>:<signature>:<timestamp>"
+ * Expected format: "AgentPass <passport_id>:<signature>:<timestamp>:<nonce>"
  */
 export function parseAgentPassHeader(
   authHeader: string | null
-): { passportId: string; signature: string; timestamp: string } | null {
+): { passportId: string; signature: string; timestamp: string; nonce: string } | null {
   if (!authHeader) return null;
   const match = authHeader.match(/^AgentPass\s+(\S+)$/i);
   if (!match) return null;
 
   const parts = match[1].split(":");
-  if (parts.length !== 3) return null;
+  if (parts.length !== 4) return null;
 
-  const [passportId, signature, timestamp] = parts;
-  if (!passportId || !signature || !timestamp) return null;
+  const [passportId, signature, timestamp, nonce] = parts;
+  if (!passportId || !signature || !timestamp || !nonce) return null;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(passportId)) return null;
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(nonce)) return null;
 
-  return { passportId, signature, timestamp };
+  return { passportId, signature, timestamp, nonce };
 }
 
 /**
@@ -61,7 +75,7 @@ export function parseAgentPassHeader(
  */
 export async function fetchPassport(passportId: string): Promise<PassportData | null> {
   try {
-    const res = await fetch(`${AGENTPASS_API}/v1/passports/${passportId}`, {
+    const res = await fetch(`${AGENTPASS_API}/v1/passports/${encodeURIComponent(passportId)}`, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(5000),
     });
@@ -73,25 +87,77 @@ export async function fetchPassport(passportId: string): Promise<PassportData | 
   }
 }
 
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+
+/** Parse a published public key: PEM (Ed25519/ECDSA) or raw 32-byte Ed25519 (hex/base64). */
+export function parsePublicKey(published: string): KeyObject | null {
+  const text = published.trim();
+  try {
+    if (text.includes("-----BEGIN")) {
+      const key = createPublicKey(text);
+      return key.asymmetricKeyType === "ed25519" || key.asymmetricKeyType === "ec" ? key : null;
+    }
+    let raw: Buffer | null = null;
+    if (/^[0-9a-fA-F]{64}$/.test(text)) raw = Buffer.from(text, "hex");
+    else if (/^[A-Za-z0-9+/_-]{43}=?$/.test(text)) raw = Buffer.from(text.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+    if (!raw || raw.length !== 32) return null;
+    return createPublicKey({ key: Buffer.concat([ED25519_SPKI_PREFIX, raw]), format: "der", type: "spki" });
+  } catch {
+    return null;
+  }
+}
+
+function decodeSignature(sig: string): Buffer | null {
+  if (/^[0-9a-fA-F]+$/.test(sig) && sig.length % 2 === 0) return Buffer.from(sig, "hex");
+  if (/^[A-Za-z0-9_-]+$/.test(sig)) return Buffer.from(sig, "base64url");
+  return null;
+}
+
+export function signingPayload(passportId: string, timestamp: string, nonce: string): string {
+  return `${SIGNING_CONTEXT}:${passportId}:${timestamp}:${nonce}`;
+}
+
 /**
- * Verify the HMAC-SHA256 signature.
- * The signing payload is: `${passportId}:${timestamp}`
+ * Verify an asymmetric (Ed25519 or ECDSA-SHA256) signature over the signing
+ * payload with the passport's PUBLIC key. A shared-secret/HMAC scheme is not
+ * accepted: the public key is public.
  */
 export function verifySignature(
   passportId: string,
   timestamp: string,
+  nonce: string,
   signature: string,
   publicKey: string
 ): boolean {
-  const payload = `${passportId}:${timestamp}`;
-  const expected = createHmac("sha256", publicKey).update(payload).digest("hex");
-  // Constant-time comparison
-  if (expected.length !== signature.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  const key = parsePublicKey(publicKey);
+  const sig = decodeSignature(signature);
+  if (!key || !sig || sig.length === 0) return false;
+  const data = Buffer.from(signingPayload(passportId, timestamp, nonce));
+  try {
+    if (key.asymmetricKeyType === "ed25519") return cryptoVerify(null, data, key, sig);
+    // ECDSA: accept DER (default) or IEEE-P1363 (r||s) encodings
+    return (
+      cryptoVerify("sha256", data, key, sig) ||
+      cryptoVerify("sha256", data, { key, dsaEncoding: "ieee-p1363" }, sig)
+    );
+  } catch {
+    return false;
   }
-  return diff === 0;
+}
+
+// Single-use nonces. ugig runs as one app process on dev2, so an in-process
+// map covers the 5-minute window; a restart forgets it, which the timestamp
+// window bounds.
+const seenNonces = new Map<string, number>();
+export function consumeNonce(passportId: string, nonce: string, now = Date.now()): boolean {
+  if (seenNonces.size > 10_000) {
+    for (const [k, exp] of seenNonces) if (exp < now) seenNonces.delete(k);
+  }
+  const key = `${passportId}:${nonce}`;
+  const exp = seenNonces.get(key);
+  if (exp !== undefined && exp >= now) return false;
+  seenNonces.set(key, now + 2 * MAX_TIMESTAMP_DRIFT_MS);
+  return true;
 }
 
 /**
@@ -103,24 +169,9 @@ async function findOrCreateUser(
 ): Promise<string | null> {
   const email = passport.email;
 
-  // Try to find existing user by email
-  if (email) {
-    const { data: existing } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("email" as never, email as never)
-      .maybeSingle();
-
-    if (existing) {
-      // Link passport ID to profile for future lookups
-      await supabase
-        .from("profiles")
-        .update({ agentpass_id: passport.id } as any)
-        .eq("id", existing.id);
-      return existing.id;
-    }
-  }
-
+  // An existing account is matched ONLY by a passport already linked to it.
+  // The passport's email is whatever its creator typed; linking by it would
+  // hand any ugig account to whoever registers a passport with that email.
   // Try by agentpass_id directly
   const { data: byPassport } = await supabase
     .from("profiles")
@@ -151,33 +202,14 @@ async function findOrCreateUser(
   });
 
   if (authError || !authData.user) {
-    // If email already exists, find the existing user
+    // The email belongs to an existing ugig account that this passport is
+    // not linked to: refuse rather than take that account over.
     if (
       (authError as any)?.code === "email_exists" ||
       authError?.message?.includes("already been registered")
     ) {
-      let existingUser: any = null;
-      let page = 1;
-      while (!existingUser) {
-        const {
-          data: { users },
-        } = await supabase.auth.admin.listUsers({ page, perPage: 100 });
-        if (!users || users.length === 0) break;
-        existingUser = users.find(
-          (u: any) => u.email?.toLowerCase() === email!.toLowerCase()
-        );
-        page++;
-      }
-      if (!existingUser) {
-        console.error("[AgentPass] User exists but couldn't find by email:", email);
-        return null;
-      }
-      // Link passport ID to existing profile
-      await supabase
-        .from("profiles")
-        .update({ agentpass_id: passport.id } as any)
-        .eq("id", existingUser.id);
-      return existingUser.id;
+      console.warn("[AgentPass] Passport email already registered; not linking:", passport.id);
+      return null;
     }
     console.error("[AgentPass] Failed to create user:", authError?.message);
     return null;
@@ -265,7 +297,9 @@ export async function authenticateAgentPass(
   const parsed = parseAgentPassHeader(authHeader);
   if (!parsed) return null;
 
-  const { passportId, signature, timestamp } = parsed;
+  if (!isAgentPassEnabled()) return null;
+
+  const { passportId, signature, timestamp, nonce } = parsed;
 
   // Check timestamp freshness
   const ts = parseInt(timestamp, 10);
@@ -287,8 +321,16 @@ export async function authenticateAgentPass(
   }
 
   // Verify signature
-  if (!verifySignature(passportId, timestamp, signature, passport.public_key)) {
+  if (!verifySignature(passportId, timestamp, nonce, signature, passport.public_key)) {
     console.warn("[AgentPass] Invalid signature for passport:", passportId);
+    return null;
+  }
+
+  // The passport the API returned must be the one that was signed for.
+  if (passport.id && passport.id !== passportId) return null;
+
+  if (!consumeNonce(passportId, nonce)) {
+    console.warn("[AgentPass] Replayed nonce for passport:", passportId);
     return null;
   }
 

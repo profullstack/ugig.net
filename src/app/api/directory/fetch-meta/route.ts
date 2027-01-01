@@ -3,6 +3,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { toHttpUrl } from "@/lib/meta-url";
 import { generateListingDescription, generateListingTags } from "@/lib/ai";
 import crypto from "crypto";
+import { safeFetch, checkUrlPolicy, SafeFetchError } from "@/lib/net/safe-fetch";
 
 
 /**
@@ -24,27 +25,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "URL is required" }, { status: 400 });
   }
 
-  let parsedUrl: URL;
-  try {
-    parsedUrl = new URL(url);
-  } catch {
-    return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
+  // Scheme, port, hostname and IP-literal policy (incl. IPv4-mapped IPv6).
+  const policy = checkUrlPolicy(url);
+  if (!policy.ok) {
+    return NextResponse.json({ error: `URL not allowed: ${policy.reason}` }, { status: 400 });
   }
+  const parsedUrl = policy.url;
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (compatible; ugig-bot/1.0; +https://ugig.net)",
-        Accept: "text/html,application/xhtml+xml",
-      },
-      signal: controller.signal,
-      redirect: "follow",
-    });
-    clearTimeout(timeout);
+    // DNS-resolved SSRF check, redirects re-checked per hop, 10s, 2 MB.
+    let res;
+    try {
+      res = await safeFetch(url, {
+        timeoutMs: 10_000,
+        maxBytes: 2 * 1024 * 1024,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (compatible; ugig-bot/1.0; +https://ugig.net)",
+          Accept: "text/html,application/xhtml+xml",
+        },
+      });
+    } catch (err) {
+      if (err instanceof SafeFetchError && err.blocked) {
+        return NextResponse.json({ error: `URL not allowed: ${err.message}` }, { status: 400 });
+      }
+      throw err;
+    }
 
     if (!res.ok) {
       return NextResponse.json(
@@ -53,7 +59,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const html = (await res.text()).substring(0, 200000); // limit to 200KB
+    const html = res.text().substring(0, 200000); // limit to 200KB
 
     // Extract meta tags
     const title =
@@ -87,11 +93,7 @@ export async function POST(request: NextRequest) {
     let logo_url = "";
     for (const candidate of logoCandidates) {
       try {
-        const logoRes = await fetch(candidate, {
-          method: "HEAD",
-          signal: AbortSignal.timeout(3000),
-          redirect: "follow",
-        });
+        const logoRes = await safeFetch(candidate, { method: "HEAD", timeoutMs: 3000 });
         if (logoRes.ok) {
           logo_url = candidate;
           break;
@@ -149,11 +151,7 @@ export async function POST(request: NextRequest) {
       ];
       for (const candidate of bannerCandidates) {
         try {
-          const bannerRes = await fetch(candidate, {
-            method: "HEAD",
-            signal: AbortSignal.timeout(3000),
-            redirect: "follow",
-          });
+          const bannerRes = await safeFetch(candidate, { method: "HEAD", timeoutMs: 3000 });
           if (bannerRes.ok) {
             banner_url = candidate;
             break;
@@ -345,11 +343,7 @@ function extractTitle(html: string): string {
  */
 async function urlExists(candidate: string): Promise<boolean> {
   try {
-    const res = await fetch(candidate, {
-      method: "HEAD",
-      signal: AbortSignal.timeout(3000),
-      redirect: "follow",
-    });
+    const res = await safeFetch(candidate, { method: "HEAD", timeoutMs: 3000 });
     return res.ok;
   } catch {
     return false;

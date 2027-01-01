@@ -7,6 +7,7 @@
 
 import { createHash } from "crypto";
 import { createServiceClient } from "@/lib/supabase/service";
+import { safeFetch } from "@/lib/net/safe-fetch";
 import {
   getDefaultScanner,
   scanWithRetry,
@@ -60,23 +61,19 @@ export async function importSkillFromUrl(opts: {
   let contentType: string;
 
   try {
-    const res = await fetch(skillFileUrl, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    // safeFetch enforces the SSRF policy (DNS-resolved, every redirect hop
+    // re-checked) and the size cap while streaming.
+    const res = await safeFetch(skillFileUrl, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxBytes: MAX_FETCH_SIZE,
       headers: { "User-Agent": "SkillScanner/0.1 (ugig.net)" },
-      redirect: "follow",
     });
 
     if (!res.ok) {
       return makeError(`Failed to fetch URL: HTTP ${res.status}`, skillFileUrl);
     }
 
-    // Check content-length before downloading body
-    const contentLength = parseInt(res.headers.get("content-length") || "0", 10);
-    if (contentLength > MAX_FETCH_SIZE) {
-      return makeError(`File too large (${contentLength} bytes, max ${MAX_FETCH_SIZE})`, skillFileUrl);
-    }
-
-    contentType = (res.headers.get("content-type") || "application/octet-stream").split(";")[0].trim();
+    contentType = (res.headers["content-type"] || "application/octet-stream").split(";")[0].trim();
 
     // Validate content type (relaxed: allow any text/*, common archives, and octet-stream)
     const isAllowed =
@@ -87,12 +84,7 @@ export async function importSkillFromUrl(opts: {
       return makeError(`Unsupported content type: ${contentType}`, skillFileUrl);
     }
 
-    const ab = await res.arrayBuffer();
-    if (ab.byteLength > MAX_FETCH_SIZE) {
-      return makeError(`File too large after download (${ab.byteLength} bytes)`, skillFileUrl);
-    }
-
-    buffer = Buffer.from(ab);
+    buffer = res.body;
 
     // Derive filename from URL path
     try {

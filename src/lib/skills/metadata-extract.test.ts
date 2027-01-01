@@ -1,4 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+// Network goes through lib/net/safe-fetch; keep its real policy checks and
+// swap only the transport.
+const safeFetchMock = vi.fn();
+vi.mock("@/lib/net/safe-fetch", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/net/safe-fetch")>();
+  return { ...actual, safeFetch: (...a: unknown[]) => safeFetchMock(...a) };
+});
+
+function mockSafeFetch(body: string, contentType = "text/html", status = 200) {
+  const buf = Buffer.from(body, "utf8");
+  safeFetchMock.mockImplementation(async (url: string) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: status === 200 ? "OK" : "Not Found",
+    url,
+    headers: { "content-type": contentType, "content-length": String(buf.length) },
+    body: buf,
+    text: () => body,
+  }));
+}
 import { isUrlSafe, extractMetadata, isMetadataSufficient, extractMetadataWithFallback, MetadataExtractionError } from "./metadata-extract";
 
 // ── isUrlSafe tests ────────────────────────────────────────────────
@@ -66,6 +87,17 @@ describe("isUrlSafe", () => {
     expect(result.safe).toBe(false);
   });
 
+  it("blocks IPv4-mapped IPv6 loopback (reported bypass)", () => {
+    expect(isUrlSafe("http://[::ffff:127.0.0.1]/").safe).toBe(false);
+    expect(isUrlSafe("http://[::ffff:7f00:1]/").safe).toBe(false);
+    expect(isUrlSafe("http://[::ffff:169.254.169.254]/").safe).toBe(false);
+  });
+
+  it("blocks numeric IPv4 forms", () => {
+    expect(isUrlSafe("http://2130706433/").safe).toBe(false);
+    expect(isUrlSafe("http://0x7f000001/").safe).toBe(false);
+  });
+
   it("blocks metadata.google.internal", () => {
     const result = isUrlSafe("http://metadata.google.internal/computeMetadata/v1/");
     expect(result.safe).toBe(false);
@@ -78,28 +110,10 @@ describe("extractMetadata", () => {
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
-    globalThis.fetch = originalFetch;
+    safeFetchMock.mockReset();
   });
 
-  function mockFetch(body: string, contentType = "text/html", status = 200) {
-    const encoder = new TextEncoder();
-    const encoded = encoder.encode(body);
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: status >= 200 && status < 300,
-      status,
-      statusText: status === 200 ? "OK" : "Not Found",
-      headers: new Headers({
-        "content-type": contentType,
-        "content-length": String(encoded.length),
-      }),
-      body: new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoded);
-          controller.close();
-        },
-      }),
-    });
-  }
+  const mockFetch = mockSafeFetch;
 
   it("rejects unsafe URLs before fetching", async () => {
     await expect(extractMetadata("http://localhost/secret")).rejects.toThrow(
@@ -256,29 +270,11 @@ describe("extractMetadataWithFallback", () => {
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
-    globalThis.fetch = originalFetch;
+    safeFetchMock.mockReset();
     vi.restoreAllMocks();
   });
 
-  function mockFetchForFallback(body: string, contentType = "text/html", status = 200) {
-    const encoder = new TextEncoder();
-    const encoded = encoder.encode(body);
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: status >= 200 && status < 300,
-      status,
-      statusText: status === 200 ? "OK" : "Not Found",
-      headers: new Headers({
-        "content-type": contentType,
-        "content-length": String(encoded.length),
-      }),
-      body: new ReadableStream({
-        start(controller) {
-          controller.enqueue(encoded);
-          controller.close();
-        },
-      }),
-    });
-  }
+  const mockFetchForFallback = mockSafeFetch;
 
   it("returns fetch result when metadata is sufficient", async () => {
     mockFetchForFallback(`
