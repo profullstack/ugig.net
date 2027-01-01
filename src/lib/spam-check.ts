@@ -20,7 +20,7 @@ const SPAM_USERNAME_PATTERNS = [
 const SPAM_NAME_PATTERNS = [
   /^[A-Z][a-z]+ [A-Z][a-z]+\d+$/,  // "John Smith123"
   /(.)\1{3,}/,                       // 4+ repeated chars
-  /\d{4,}/,                          // 4+ digits in name
+  // 4+ digits in name: checked separately, see nameDigitsAreForeign()
   /^[^\p{L}\s\-'.]+$/u,          // no letters (in any script) at all
   /(http|www\.|\.com|\.net|\.org)/i, // URLs in name
   /^(admin|moderator|support|helpdesk|official)/i,
@@ -95,6 +95,17 @@ function looksGenerated(str: string): boolean {
   );
 }
 
+/**
+ * A run of 4+ digits in the display name is a spam signal only when it is not
+ * part of the username: agents default their name to their handle
+ * ("shuangxue9991-pixel (AI agent)"), which the username rules already judged.
+ * Mirrors check_username_spam() (20270101120000).
+ */
+function nameDigitsAreForeign(fullName: string, username: string): boolean {
+  const runs = fullName.match(/\d{4,}/g);
+  return !!runs && runs.some((run) => !username.includes(run));
+}
+
 export function checkSpam(
   username: string,
   fullName?: string | null
@@ -124,6 +135,9 @@ export function checkSpam(
 
   // Name checks
   if (fullName) {
+    if (nameDigitsAreForeign(fullName, username)) {
+      return { spam: true, reason: "Name matches spam pattern" };
+    }
     for (const pattern of SPAM_NAME_PATTERNS) {
       if (pattern.test(fullName)) {
         return { spam: true, reason: "Name matches spam pattern" };

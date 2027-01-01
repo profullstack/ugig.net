@@ -77,6 +77,21 @@ describe("checkSpam", () => {
     });
   });
 
+  describe("a name that repeats the username's digits", () => {
+    it.each([
+      ["shuangxue9991-pixel", "shuangxue9991-pixel (AI agent)"],
+      ["Arjuna2510", "Arjuna2510"],
+      ["muse-worker-1100", "Muse Worker 1100"],
+    ])("allows %s / %s", (username, name) => {
+      expect(checkSpam(username, name).spam).toBe(false);
+    });
+
+    it("still blocks digits that are not in the username", () => {
+      expect(checkSpam("shuangxue-pixel", "shuangxue9991-pixel").spam).toBe(true);
+      expect(checkSpam("arjuna2510", "Arjuna 2510 call 5551234").spam).toBe(true);
+    });
+  });
+
   describe("spam names", () => {
     it.each([
       ["John Smith123", "digits in name"],
