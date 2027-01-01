@@ -1,3 +1,4 @@
+import { bringYourOwnClient } from "@/lib/orders/bring-your-own-client";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthContext } from "@/lib/auth/get-user";
@@ -92,6 +93,8 @@ export async function GET(
         // Without a wallet, buyers only see card / PayPal.
         buyer_methods: own.ok ? (paypalBuyNowEnabled() ? ["crypto", "paypal"] : ["crypto"]) : ["paypal"],
         ...(own.ok ? { payout_source: own.source, currencies: own.wallets.map((w) => w.currency) } : {}),
+        // The link + message to send a client the seller already has.
+        bring_your_own_client: bringYourOwnClient(gig),
       });
     }
     return NextResponse.json({
