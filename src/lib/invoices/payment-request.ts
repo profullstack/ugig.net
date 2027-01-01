@@ -3,6 +3,8 @@ import { isCoinpayRateLimitError } from "@/lib/coinpay-throttle";
 import { createServiceClient } from "@/lib/supabase/service";
 import { getStoredCoinpayLinkState, type CoinpayLinkState } from "@/lib/coinpay-oauth";
 import { loadProfilePayoutWallets } from "@/lib/profile-payout-wallets";
+import { invoiceFeeBps } from "@/lib/invoices/platform-fee";
+import { ensureInvoiceEscrowRequest } from "@/lib/invoices/escrow-payment";
 
 /**
  * Creating the CoinPay payment request for an invoice.
@@ -105,6 +107,8 @@ export async function ensureInvoicePaymentRequest(
     workerLinkState?: (workerId: string) => Promise<CoinpayLinkState>;
     /** Injected for tests; defaults to the worker's validated profile payout wallets. */
     workerProfileWallets?: (workerId: string) => Promise<{ currency: string; address: string }[]>;
+    /** Injected for tests; the escrow path's check of the worker's wallets. */
+    workerEscrowWallets?: Parameters<typeof ensureInvoiceEscrowRequest>[1]["workerWallets"];
   } = {}
 ): Promise<PaymentRequestResult> {
   const metadata = metadataObject(invoice.metadata);
@@ -138,6 +142,18 @@ export async function ensureInvoicePaymentRequest(
       code: "NO_WALLET",
       error: "This invoice is missing the worker's CoinPay receiving wallet",
     };
+  }
+
+  // An invoice that carries ugig's fee (every invoice created since
+  // 2027-01-01) is paid into a CoinPay escrow with a marketplace fee leg: a
+  // plain payment has nowhere to put the fee. Older invoices keep the terms
+  // they were sent with and take the payment path below, unchanged.
+  if (invoiceFeeBps(invoice) > 0) {
+    return ensureInvoiceEscrowRequest(invoice, {
+      wallet,
+      appUrl,
+      ...(options.workerEscrowWallets ? { workerWallets: options.workerEscrowWallets } : {}),
+    });
   }
 
   // Verify the worker's CoinPay link before minting a payment request. The

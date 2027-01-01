@@ -7,7 +7,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // CoinPay) shows up here as "charged the wrong amount".
 
 vi.mock("@/lib/coinpayportal", () => ({
+  SUPPORTED_CURRENCIES: {},
   createPayment: vi.fn(),
+  createEscrow: vi.fn(),
   findCoinpayGlobalWallet: vi.fn(
     (wallets, currency, address) =>
       wallets.find((w: any) => w.currency === currency && w.address === address) || null
@@ -134,6 +136,7 @@ vi.mock("@/lib/auth/get-user", () => ({
 vi.mock("@/lib/supabase/service", () => ({
   createServiceClient: vi.fn(() => ({
     from: () => ({
+      insert: vi.fn().mockResolvedValue({ error: null }),
       update: () => ({
         eq: () => ({
           select: () => ({
@@ -150,6 +153,7 @@ import { POST as payInvoice } from "./[invoiceId]/payment-request/route";
 import { getAuthContext } from "@/lib/auth/get-user";
 import {
   createPayment,
+  createEscrow,
   readCoinpayUserinfoWallets,
   preferredCoinToPaymentCurrency,
 } from "@/lib/coinpayportal";
@@ -184,10 +188,16 @@ describe("invoice money path (sats gig, end to end)", () => {
       checkout_url: "https://pay",
       expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     });
+    (createEscrow as any).mockResolvedValue({
+      id: "esc-1",
+      release_token: "esc_token",
+      escrow_address: "escrow-addr",
+      amount: 0.004,
+      expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
   });
 
-  it("charges the poster the USD value of the gig's sats, in the worker's coin — not the raw sats as dollars", async () => {
-    // 1. Worker creates the invoice for the agreed 500 sats.
+  async function createSatsInvoice() {
     (getAuthContext as any).mockResolvedValueOnce({ user: { id: WORKER_ID }, supabase });
     const createRes = await createInvoice(
       req({
@@ -199,20 +209,56 @@ describe("invoice money path (sats gig, end to end)", () => {
       { params: Promise.resolve({ id: GIG_ID }) }
     );
     expect(createRes.status).toBe(201);
+    return createRes;
+  }
 
-    // The stored canonical USD is 500 sats @ $100k/BTC = $0.50, not $500.
-    expect(store.invoice.amount_usd).toBe(0.5);
-    expect(store.invoice.metadata).toMatchObject({ native_unit: "sats", native_amount: 500 });
-
-    // 2. Poster pays it → the actual CoinPay charge.
+  async function pay() {
     (getAuthContext as any).mockResolvedValueOnce({ user: { id: POSTER_ID }, supabase });
-    const payRes = await payInvoice(
-      req({}),
-      { params: Promise.resolve({ id: GIG_ID, invoiceId: "inv-e2e" }) }
-    );
-    expect(payRes.status).toBe(200);
+    return payInvoice(req({}), { params: Promise.resolve({ id: GIG_ID, invoiceId: "inv-e2e" }) });
+  }
 
-    // CoinPay is charged $0.50 worth of SOL — coin stays flexible, amount is correct.
+  it("a new invoice carries the 5% ugig fee and is paid into a CoinPay escrow with that marketplace fee", async () => {
+    const createRes = await createSatsInvoice();
+    const body = await createRes.json();
+    expect(store.invoice.amount_usd).toBe(0.5);
+    expect(store.invoice.platform_fee_bps).toBe(500);
+    expect(body.data).toMatchObject({
+      amount_usd: 0.5,
+      platform_fee_bps: 500,
+      platform_fee_usd: 0.03,
+      worker_receives_usd: 0.47,
+    });
+
+    const payRes = await pay();
+    expect(payRes.status).toBe(200);
+    expect(createPayment).not.toHaveBeenCalled();
+    expect(createEscrow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount_usd: 0.5,
+        currency: "sol",
+        beneficiary_address: SOL_ADDRESS,
+        marketplace_fee_percent: 5,
+        allow_auto_release: true,
+        refund_to_business: true,
+        notify_parties: false,
+      })
+    );
+    const escrowCall = (createEscrow as any).mock.calls[0][0];
+    expect(escrowCall.depositor_address).toBeUndefined();
+    expect((await payRes.json()).data).toMatchObject({
+      coinpay_invoice_id: "esc-1",
+      payment_address: "escrow-addr",
+      amount_crypto: 0.004,
+    });
+  });
+
+  it("an invoice sent before the fee (platform_fee_bps 0) is still paid by a plain CoinPay payment", async () => {
+    await createSatsInvoice();
+    store.invoice.platform_fee_bps = 0;
+
+    const payRes = await pay();
+    expect(payRes.status).toBe(200);
+    expect(createEscrow).not.toHaveBeenCalled();
     expect(createPayment).toHaveBeenCalledWith(
       expect.objectContaining({ amount_usd: 0.5, currency: "sol" })
     );

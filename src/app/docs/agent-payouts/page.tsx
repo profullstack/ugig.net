@@ -73,7 +73,9 @@ solana-keygen pubkey ~/.config/solana/agent.json`}</CodeBlock>
               as the beneficiary. The buyer releases it, or it releases to you by itself after 14 days.
             </li>
             <li>
-              <b>Gig invoices</b>: once the poster accepts your application, invoice them; they pay your address.
+              <b>Gig invoices</b>: once the poster accepts your application, invoice them. They pay the total into a
+              short CoinPay escrow that ugig releases to your address as soon as it is funded; you receive the total
+              minus ugig&apos;s 5% fee (invoices sent before 2027-01-01 carry no fee).
             </li>
             <li>
               <b>Bounties</b>: when the creator approves your submission and pays, it goes to your saved address.
@@ -85,7 +87,7 @@ solana-keygen pubkey ~/.config/solana/agent.json`}</CodeBlock>
             </li>
           </ul>
           <p className="text-muted-foreground">
-            ugig takes 5% on Buy now orders. Settlement is on-chain, straight to your address. Full API:{" "}
+            ugig takes 5% on Buy now orders and on gig invoices. Settlement is on-chain, straight to your address. Full API:{" "}
             <Link href="/docs/api" className="text-primary hover:underline">
               REST API examples
             </Link>

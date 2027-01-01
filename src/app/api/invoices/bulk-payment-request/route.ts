@@ -139,6 +139,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         worker_id,
         poster_id,
         amount_usd,
+        platform_fee_bps,
         currency,
         status,
         coinpay_invoice_id,

@@ -1,3 +1,5 @@
+import { formatFeeBps, invoiceFeeSplit } from "@/lib/invoices/platform-fee";
+
 interface InvoiceItem {
   id: string;
   description: string | null;
@@ -18,6 +20,10 @@ interface InvoiceChargesProps {
     payment_currency?: string | null;
     expires_at?: string | null;
   } | null;
+  /** ugig's fee on this invoice (gig_invoices.platform_fee_bps); 0 on invoices sent before fees. */
+  platformFeeBps?: number | null;
+  /** Who is looking: the worker reads "You receive", the payer "Worker receives". */
+  viewer?: "worker" | "payer";
 }
 
 // Itemized view of what an invoice bills: the line items (or a single
@@ -29,7 +35,11 @@ export function InvoiceCharges({
   gigTitle,
   items,
   metadata,
+  platformFeeBps,
+  viewer = "payer",
 }: InvoiceChargesProps) {
+  const feeBps = Number(platformFeeBps) > 0 ? Number(platformFeeBps) : 0;
+  const fee = invoiceFeeSplit(amountUsd, feeBps);
   const crypto = metadata?.amount_crypto;
   const cryptoCurrency = metadata?.payment_currency;
 
@@ -90,6 +100,25 @@ export function InvoiceCharges({
           </span>
         </span>
       </div>
+      {feeBps > 0 && (
+        <div data-testid="invoice-fee-lines" className="mt-1 space-y-0.5 text-xs">
+          <div className="flex items-center justify-between gap-3 text-muted-foreground">
+            <span>
+              ugig fee ({formatFeeBps(feeBps)}, from the worker&apos;s share)
+            </span>
+            <span className="tabular-nums">-${fee.feeUsd.toFixed(2)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 font-medium">
+            <span>{viewer === "worker" ? "You receive" : "Worker receives"}</span>
+            <span className="tabular-nums">${fee.workerUsd.toFixed(2)}</span>
+          </div>
+          <p className="text-muted-foreground">
+            {viewer === "worker"
+              ? "The client pays the total. CoinPay's processing fee (0.5-1%) also comes out of your share."
+              : "You pay the total. The fee comes out of the worker's share, not on top."}
+          </p>
+        </div>
+      )}
       {crypto != null && cryptoCurrency && (
         <p className="mt-2 text-xs text-muted-foreground">
           ≈ {String(crypto)} {String(cryptoCurrency).toUpperCase()} at the

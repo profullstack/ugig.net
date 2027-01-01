@@ -70,6 +70,8 @@ interface InvoiceRow {
   worker_id: string;
   poster_id: string;
   amount_usd: number;
+  /** ugig's fee in basis points; 0 on invoices sent before 2027-01-01. */
+  platform_fee_bps?: number | null;
   currency: string;
   status: "draft" | "sent" | "paid" | "cancelled" | "expired" | "rejected";
   pay_url: string | null;
@@ -454,6 +456,8 @@ export default async function InvoicesDashboardPage({
                         gigTitle={inv.gig?.title ?? null}
                         items={inv.items}
                         metadata={inv.metadata}
+                        platformFeeBps={inv.platform_fee_bps ?? 0}
+                        viewer={tab === "sent" ? "worker" : "payer"}
                       />
                     </div>
 
