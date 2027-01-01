@@ -14,6 +14,7 @@ import {
   type FundingEventStatus,
 } from "@/lib/payments/checkout-settlement";
 import { getUserDid, onPaymentReceived, onPaymentSent } from "@/lib/reputation-hooks";
+import { handleGigInvoiceEscrowEvent } from "@/lib/coinpay-payment-sync";
 import { parseGitHubIssueUrl } from "@/lib/github-links";
 import { updateIssueComment } from "@/lib/github-app";
 
@@ -113,18 +114,21 @@ export async function processCoinPayWebhook(
       }
 
       case "escrow.funded": {
+        if (await handleGigInvoiceEscrowEvent(supabase as any, escrowIdFromWebhook(payload as any))) break;
         if (await handleGigOrderEscrowEvent(supabase as any, payload as any)) break;
         await handleEscrowFunded(supabase, payload);
         break;
       }
 
       case "escrow.released": {
+        if (await handleGigInvoiceEscrowEvent(supabase as any, escrowIdFromWebhook(payload as any))) break;
         if (await handleGigOrderEscrowEvent(supabase as any, payload as any)) break;
         await handleEscrowReleased(supabase, payload);
         break;
       }
 
       case "escrow.refunded": {
+        if (await handleGigInvoiceEscrowEvent(supabase as any, escrowIdFromWebhook(payload as any))) break;
         if (await handleGigOrderEscrowEvent(supabase as any, payload as any)) break;
         await handleEscrowRefunded(supabase, payload);
         break;
@@ -134,6 +138,7 @@ export async function processCoinPayWebhook(
       case "escrow.settled":
       case "escrow.expired":
       case "escrow.disputed": {
+        if (await handleGigInvoiceEscrowEvent(supabase as any, escrowIdFromWebhook(payload as any))) break;
         await handleGigOrderEscrowEvent(supabase as any, payload as any);
         break;
       }

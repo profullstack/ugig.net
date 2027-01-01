@@ -3573,6 +3573,7 @@
                           "worker_id": { "type": "string", "format": "uuid" },
                           "poster_id": { "type": "string", "format": "uuid" },
                           "amount_usd": { "type": "number" },
+                          "platform_fee_bps": { "type": "integer", "description": "ugig's fee in basis points, fixed when the invoice is created: 500 (5%) on invoices created since 2027-01-01, 0 on older ones. The payer pays amount_usd; the fee comes out of the worker's share." },
                           "currency": { "type": "string" },
                           "status": {
                             "type": "string",
@@ -3600,7 +3601,7 @@
       "post": {
         "tags": ["Invoices"],
         "summary": "Create a gig invoice payment",
-        "description": "Create an in-app CoinPayPortal payment request for an accepted gig application. Direct gig payments through /api/payments/coinpayportal/create are not supported.",
+        "description": "Create an invoice for an accepted gig application. ugig keeps 5% (platform_fee_bps 500): the payer pays the total into a short CoinPay escrow (marketplace fee leg) that ugig releases to the worker as soon as it is funded, and the response says what the worker receives. The worker's receiving wallet must be a coin CoinPay escrow pays out (usdc_sol, usdc_pol, usdc_eth, sol, pol, eth, btc, bch); a worker with only USDT or Nano wallets gets 409 code unsupported_invoice_coin. Invoices created before 2027-01-01 keep platform_fee_bps 0 and are paid by a plain CoinPay payment. Direct gig payments through /api/payments/coinpayportal/create are not supported.",
         "operationId": "createGigInvoice",
         "security": [{ "bearerAuth": [] }, { "apiKey": [] }],
         "parameters": [
@@ -3649,6 +3650,11 @@
                         },
                         "payment_currency": { "type": "string" },
                         "expires_at": { "type": "string", "format": "date-time", "nullable": true },
+                        "amount_usd": { "type": "number", "description": "What the payer pays." },
+                        "platform_fee_bps": { "type": "integer", "description": "ugig's fee in basis points, fixed when the invoice is created: 500 (5%) on invoices created since 2027-01-01, 0 on older ones. The payer pays amount_usd; the fee comes out of the worker's share." },
+                        "platform_fee_percent": { "type": "string", "example": "5%" },
+                        "platform_fee_usd": { "type": "number", "description": "ugig's fee on this invoice in USD." },
+                        "worker_receives_usd": { "type": "number", "description": "amount_usd minus ugig's fee. CoinPay's own 0.5-1% processing fee is also taken from this at settlement." },
                         "metadata": { "type": "object", "additionalProperties": true }
                       }
                     }
@@ -3682,7 +3688,7 @@
             }
           },
           "409": {
-            "description": "The worker's CoinPay link is missing or unusable (code coinpay_reconnect_required; reconnect at /settings/connections), or they have no CoinPay wallet addresses. No invoice is created.",
+            "description": "The worker's CoinPay link is missing or unusable (code coinpay_reconnect_required; reconnect at /settings/connections), they have no CoinPay wallet addresses, or none of their wallets is a coin CoinPay escrow pays out (code unsupported_invoice_coin, with supported_currencies and api_fix). No invoice is created.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3690,7 +3696,8 @@
                   "required": ["error"],
                   "properties": {
                     "error": { "type": "string" },
-                    "code": { "type": "string", "enum": ["coinpay_reconnect_required"] },
+                    "code": { "type": "string", "enum": ["coinpay_reconnect_required", "unsupported_invoice_coin"] },
+                    "supported_currencies": { "type": "array", "items": { "type": "string" } },
                     "coinpay_link_state": { "type": "string", "enum": ["none", "needs_reconnect"] },
                     "reconnect_url": { "type": "string", "example": "/settings/connections" },
                     "oauth_required": { "type": "boolean" },

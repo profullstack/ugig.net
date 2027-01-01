@@ -503,6 +503,107 @@ describe("POST /api/gigs/[id]/invoice", () => {
     );
   });
 
+  describe("ugig's 5% fee", () => {
+    const gig = { id: GIG_ID, title: "Test Gig", poster_id: POSTER_ID, payment_coin: "SOL" };
+    const application = { id: APP_ID, applicant_id: WORKER_ID, status: "accepted", proposed_rate: 150 };
+
+    function feeSupabase(insertSpy?: (row: any) => void) {
+      const table = mockInvoiceTable({
+        insertResult: { id: "local-inv-fee", metadata: {} },
+        onInsert: insertSpy,
+      });
+      return mockSupabase({
+        gigs: {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({ data: gig, error: null }),
+        },
+        applications: {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({ data: application, error: null }),
+        },
+        gig_invoices: table,
+        profiles: {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({ data: { username: "w", full_name: "W" }, error: null }),
+        },
+        notifications: { insert: vi.fn().mockResolvedValue({ error: null }) },
+      });
+    }
+
+    it("stores 500 bps on a new invoice and tells the caller what the worker receives", async () => {
+      let inserted: any = null;
+      const sb = feeSupabase((row) => (inserted = row));
+      (getAuthContext as any).mockResolvedValue({ user: { id: WORKER_ID }, supabase: sb });
+
+      const res = await POST(req({ application_id: APP_ID, amount: 100, payment_currency: "sol" }), params);
+
+      expect(res.status).toBe(201);
+      expect(inserted.platform_fee_bps).toBe(500);
+      expect(inserted.metadata).toMatchObject({
+        platform_fee_bps: 500,
+        platform_fee_usd: 5,
+        worker_receives_usd: 95,
+      });
+      const body = await res.json();
+      expect(body.data).toMatchObject({
+        amount_usd: 100,
+        platform_fee_bps: 500,
+        platform_fee_percent: "5%",
+        platform_fee_usd: 5,
+        worker_receives_usd: 95,
+      });
+    });
+
+    it("refuses a worker whose only wallets are coins escrow cannot pay out (USDT, Nano)", async () => {
+      (readCoinpayUserinfoWallets as any).mockResolvedValue({ status: "ok", wallets: [
+        { currency: "usdt_pol", cryptocurrency: "USDT_POL", label: null, address: "0x1111111111111111111111111111111111111111" },
+      ] });
+      let inserted: any = null;
+      const sb = feeSupabase((row) => (inserted = row));
+      (getAuthContext as any).mockResolvedValue({ user: { id: WORKER_ID }, supabase: sb });
+
+      const res = await POST(req({ application_id: APP_ID, amount: 100 }), params);
+
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.code).toBe("unsupported_invoice_coin");
+      expect(body.supported_currencies).toContain("usdc_sol");
+      expect(body.supported_currencies).not.toContain("usdt_pol");
+      expect(inserted).toBeNull();
+    });
+
+    it("refuses an explicitly chosen USDT wallet and skips it when picking a default", async () => {
+      (readCoinpayUserinfoWallets as any).mockResolvedValue({ status: "ok", wallets: [
+        { currency: "usdt_sol", cryptocurrency: "USDT_SOL", label: null, address: "So11111111111111111111111111111111111111112" },
+        { currency: "usdc_sol", cryptocurrency: "USDC_SOL", label: null, address: "So11111111111111111111111111111111111111113" },
+      ] });
+      (getAuthContext as any).mockResolvedValue({ user: { id: WORKER_ID }, supabase: feeSupabase() });
+      const explicit = await POST(
+        req({
+          application_id: APP_ID,
+          amount: 100,
+          payment_currency: "usdt_sol",
+          merchant_wallet_address: "So11111111111111111111111111111111111111112",
+        }),
+        params
+      );
+      expect(explicit.status).toBe(400);
+      expect((await explicit.json()).code).toBe("unsupported_invoice_coin");
+
+      let inserted: any = null;
+      (getAuthContext as any).mockResolvedValue({
+        user: { id: WORKER_ID },
+        supabase: feeSupabase((row) => (inserted = row)),
+      });
+      const picked = await POST(req({ application_id: APP_ID, amount: 100 }), params);
+      expect(picked.status).toBe(201);
+      expect(inserted.metadata.receiver_payment_currency).toBe("usdc_sol");
+    });
+  });
+
   it("allows the poster to create an invoice for the accepted worker", async () => {
     const gig = { id: GIG_ID, title: "Test Gig", poster_id: POSTER_ID, payment_coin: "SOL" };
     const application = {

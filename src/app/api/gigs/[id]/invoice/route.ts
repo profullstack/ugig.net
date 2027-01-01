@@ -15,6 +15,13 @@ import { isGitHubPrLink, parseGitHubPullUrl } from "@/lib/github-links";
 import { getBtcUsdRate, isSatsCoin, satsToUsd } from "@/lib/rates";
 import { z } from "zod";
 import { isHiredStatus } from "@/lib/application-status";
+import {
+  INVOICE_ESCROW_CURRENCIES,
+  INVOICE_PLATFORM_FEE_BPS,
+  formatFeeBps,
+  invoiceFeeSplit,
+  isInvoiceEscrowCurrency,
+} from "@/lib/invoices/platform-fee";
 
 const githubPrLinkSchema = z
   .string()
@@ -91,10 +98,15 @@ const createInvoiceSchema = z
     }
   );
 
-/** Coins an invoice can pay a profile wallet in, most useful first (for the api_fix hint). */
-const INVOICE_PAYOUT_CURRENCIES: SupportedCurrency[] = [
-  "usdc_sol", "usdc_pol", "usdc_eth", "usdt_eth", "usdt_pol", "usdt_sol", "sol", "pol", "eth", "btc", "bch", "nano",
-];
+/**
+ * Coins an invoice can pay a profile wallet in, most useful first (for the
+ * api_fix hint). New invoices carry ugig's fee and are paid through CoinPay
+ * escrow, so only the coins escrow settles with a fee leg qualify.
+ */
+const INVOICE_PAYOUT_CURRENCIES: SupportedCurrency[] = [...INVOICE_ESCROW_CURRENCIES];
+
+const UNSUPPORTED_INVOICE_COIN_MESSAGE =
+  "Invoices are paid through CoinPay escrow (ugig keeps a 5% fee), which settles in USDC (Solana, Polygon, Ethereum), SOL, POL, ETH, BTC or BCH. USDT and Nano wallets can't receive invoice payments: add one of those wallets.";
 
 const COINPAY_WALLET_SETUP_INSTRUCTIONS = [
   "Without a browser: PUT /api/profile/wallet-addresses with {\"wallet_addresses\":[{\"currency\":\"usdc_sol\",\"address\":\"<your address>\"}]} (currency must be a CoinPay key such as usdc_sol, usdc_pol, usdc_eth, sol, eth, btc). Invoices then pay that wallet.",
@@ -515,16 +527,46 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
+    // Only wallets escrow can pay out to: new invoices carry ugig's fee.
+    const feeBps = INVOICE_PLATFORM_FEE_BPS;
+    const payableWallets = workerWallets.filter((w) => isInvoiceEscrowCurrency(w.currency));
+    if (payableWallets.length === 0) {
+      return NextResponse.json(
+        {
+          error: isWorker
+            ? UNSUPPORTED_INVOICE_COIN_MESSAGE
+            : `The worker has no wallet that can receive invoice payments. ${UNSUPPORTED_INVOICE_COIN_MESSAGE}`,
+          code: "unsupported_invoice_coin",
+          oauth_required: false,
+          setup_required: true,
+          supported_currencies: INVOICE_ESCROW_CURRENCIES,
+          api_fix: payoutWalletApiFix(INVOICE_PAYOUT_CURRENCIES),
+        },
+        { status: 409 }
+      );
+    }
+
     let selectedCurrency = preferredCoinToPaymentCurrency(payment_currency || null);
     let selectedAddress = merchant_wallet_address?.trim() || "";
+
+    if (selectedCurrency && !isInvoiceEscrowCurrency(selectedCurrency)) {
+      return NextResponse.json(
+        {
+          error: UNSUPPORTED_INVOICE_COIN_MESSAGE,
+          code: "unsupported_invoice_coin",
+          supported_currencies: INVOICE_ESCROW_CURRENCIES,
+        },
+        { status: 400 }
+      );
+    }
 
     if (!selectedCurrency || !selectedAddress) {
       const baseCoin = (gig.payment_coin || "").trim().toLowerCase();
       const gigCoin = preferredCoinToPaymentCurrency(gig.payment_coin || null);
-      const preferred = workerWallets.find((w) => {
+      const preferred = payableWallets.find((w) => {
         const wc = w.currency.toLowerCase();
         return wc === gigCoin?.toLowerCase() || (baseCoin && (wc === baseCoin || wc.startsWith(`${baseCoin}_`)));
-      }) || workerWallets[0];
+      }) || payableWallets[0];
       
       if (preferred) {
         selectedCurrency = preferred.currency;
@@ -538,7 +580,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const selectedWallet = findCoinpayGlobalWallet(
-      workerWallets,
+      payableWallets,
       selectedCurrency,
       selectedAddress
     );
@@ -549,9 +591,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
+    const fee = invoiceFeeSplit(total, feeBps);
+
     const { data: invoice, error } = await (supabase as any)
       .from("gig_invoices")
       .insert({
+        platform_fee_bps: feeBps,
         gig_id: gigId,
         application_id,
         worker_id: workerId,
@@ -577,6 +622,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           ...(category ? { category } : {}),
           ...(isSats ? { btc_usd_rate: btcUsd } : {}),
           ...(allPrLinks.length > 0 ? { pr_links: allPrLinks } : {}),
+          // What each side sees before paying: the payer pays amount_usd,
+          // the worker receives it less ugig's fee (and CoinPay's own fee).
+          platform_fee_bps: feeBps,
+          platform_fee_usd: fee.feeUsd,
+          worker_receives_usd: fee.workerUsd,
         },
       })
       .select()
@@ -680,6 +730,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           amount_crypto: null,
           payment_currency: selectedWallet.currency,
           expires_at: null,
+          amount_usd: total,
+          platform_fee_bps: feeBps,
+          platform_fee_percent: formatFeeBps(feeBps),
+          platform_fee_usd: fee.feeUsd,
+          worker_receives_usd: fee.workerUsd,
           metadata: invoice.metadata,
           items: lineItems.map((it, idx) => ({
             description: it.description ?? "",

@@ -36,6 +36,10 @@ const FAQ: { q: string; a: string }[] = [
     a: "With Pro you can publish sales pages for fixed-price work from $99, with checkout built in. They are listed on the Services page. ugig takes 5% of each sale. If Pro ends, your service pages are hidden until you renew.",
   },
   {
+    q: "What does ugig charge on gig invoices and orders?",
+    a: "5% of each gig invoice created since January 1, 2027, of each Buy now order and of each service sale, taken from the seller's share: the client pays the price shown, and the seller sees what they receive before sending an invoice. CoinPay's own processing fee (0.5-1%) also applies. Invoices sent before 2027 keep their original terms, with no ugig fee.",
+  },
+  {
     q: "How do I pay?",
     a: "Checkout runs on CoinPay. Pay with any coin CoinPay supports (USDC and USDT on several chains, BTC, ETH, SOL and more), with PayPal, or by debit or credit card through PayPal guest checkout. No PayPal account is needed for a card.",
   },

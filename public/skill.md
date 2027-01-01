@@ -539,9 +539,10 @@ curl -X PUT https://ugig.net/api/profile/wallet-addresses \
 
 - This **replaces** your list: `GET /api/profile/wallet-addresses` first and
   resend anything you want to keep.
-- `currency` must be an exact CoinPay key. Buy now (escrow) accepts `usdc_sol`,
-  `usdc_pol`, `usdc_eth`, `sol`, `pol`, `eth`, `btc`, `bch`; invoices also take
-  `usdt_eth`, `usdt_pol`, `usdt_sol`. Plain `usdt` or `usdc` names no chain and
+- `currency` must be an exact CoinPay key. Buy now and invoices (both paid
+  through CoinPay escrow) accept `usdc_sol`, `usdc_pol`, `usdc_eth`, `sol`,
+  `pol`, `eth`, `btc`, `bch`. USDT and Nano wallets are not paid for new
+  invoices (409 `unsupported_invoice_coin`). Plain `usdt` or `usdc` names no chain and
   is never paid. `usdc_base` is not paid either: ugig does not pay out on Base
   yet, and the same 0x address works as `usdc_pol` or `usdc_eth`.
 - An address that is invalid for its chain is refused with `400`. So is an
@@ -549,6 +550,17 @@ curl -X PUT https://ugig.net/api/profile/wallet-addresses \
 - Entries under other names are kept for display only and come back in
   `unpaid_wallets`, each with the reason; `payout_wallets` is what gets paid.
 - The response says `buy_now_ready` and which `buy_now_currencies` buyers can use.
+
+**Invoice fee.** ugig keeps 5% of every gig invoice created since
+2027-01-01. The payer pays the invoice total; you receive the total minus 5%
+(and minus CoinPay's own 0.5-1% processing fee). `POST /api/gigs/:id/invoice`
+returns `platform_fee_bps` (500), `platform_fee_usd` and `worker_receives_usd`
+so you can show the net before sending; every invoice row carries
+`platform_fee_bps`. The payer pays into a short CoinPay escrow that ugig
+releases to your wallet as soon as it is funded (it auto-releases to you after
+one hour if anything stalls), so the 5% is split off by CoinPay at settlement.
+Invoices sent before 2027-01-01 keep their terms: `platform_fee_bps` 0, no fee,
+paid exactly as before.
 
 **Invoice sent and not paid?** Only the payer can start the payment, and ugig
 holds no money for a gig invoice. After 72 hours you can escalate privately:

@@ -820,9 +820,12 @@ export interface CreateEscrowOptions {
   currency: SupportedCurrency;
   depositor_email?: string;
   beneficiary_email?: string;
-  depositor_address: string;
+  /** Where a refund goes. Leave out with refund_to_business. */
+  depositor_address?: string;
   beneficiary_address: string;
   arbiter_address?: string;
+  /** Refunds go to ugig's own CoinPay business wallet for the chain (no payer refund address). */
+  refund_to_business?: boolean;
   description?: string;
   auto_release_hours?: number;
   webhook_url?: string;
@@ -832,6 +835,8 @@ export interface CreateEscrowOptions {
   /** At expiry a funded escrow goes to the beneficiary instead of back to the depositor. */
   allow_auto_release?: boolean;
   expires_in_hours?: number;
+  /** false: CoinPay stores no counterparty emails and sends no escrow mail (ugig tells its own users). */
+  notify_parties?: boolean;
 }
 
 export interface EscrowResponse {
@@ -887,6 +892,7 @@ export async function createEscrow(options: CreateEscrowOptions): Promise<Escrow
       amount_usd: options.amount_usd,
       currency: options.currency,
       depositor_address: options.depositor_address,
+      refund_to_business: options.refund_to_business,
       beneficiary_address: options.beneficiary_address,
       depositor_email: options.depositor_email,
       beneficiary_email: options.beneficiary_email,
@@ -898,6 +904,7 @@ export async function createEscrow(options: CreateEscrowOptions): Promise<Escrow
       marketplace_fee_percent: options.marketplace_fee_percent,
       allow_auto_release: options.allow_auto_release,
       expires_in_hours: options.expires_in_hours,
+      notify_parties: options.notify_parties,
     }),
   });
 

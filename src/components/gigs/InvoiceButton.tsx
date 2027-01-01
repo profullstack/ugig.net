@@ -19,6 +19,12 @@ import { PaymentTransactionDetails } from "@/components/payments/PaymentTransact
 import { CoinpayReconnectNotice } from "@/components/gigs/CoinpayReconnectNotice";
 import { isCoinpayReconnectBody } from "@/lib/coinpay-reconnect";
 import { isGitHubPrLink, parseGitHubPullUrl } from "@/lib/github-links";
+import {
+  INVOICE_PLATFORM_FEE_BPS,
+  formatFeeBps,
+  invoiceFeeSplit,
+  isInvoiceEscrowCurrency,
+} from "@/lib/invoices/platform-fee";
 
 interface CoinPayWalletOption {
   currency: string;
@@ -203,6 +209,8 @@ export function InvoiceButton({
   const [selectedWalletKey, setSelectedWalletKey] = useState("");
   const [walletsLoading, setWalletsLoading] = useState(false);
   const [walletsLoaded, setWalletsLoaded] = useState(false);
+  // Wallets the worker has that can't receive invoice payments (USDT, Nano).
+  const [hiddenWalletCount, setHiddenWalletCount] = useState(0);
   const [oauthRequired, setOauthRequired] = useState(false);
   const [walletInstructions, setWalletInstructions] = useState<string[]>([]);
   // Set when the API answers 409 coinpay_reconnect_required: the worker's
@@ -249,7 +257,13 @@ export function InvoiceButton({
         setError(result.error || "Failed to load CoinPay wallets");
         return;
       }
-      const nextWallets = Array.isArray(result.data?.wallets) ? result.data.wallets : [];
+      const allWallets: CoinPayWalletOption[] = Array.isArray(result.data?.wallets)
+        ? result.data.wallets
+        : [];
+      // Invoices are paid through CoinPay escrow (ugig's fee is its marketplace
+      // leg), which cannot pay out USDT or Nano: offer only wallets it can.
+      const nextWallets = allWallets.filter((w) => isInvoiceEscrowCurrency(w.currency));
+      setHiddenWalletCount(allWallets.length - nextWallets.length);
       setWallets(nextWallets);
       // Default to the wallet matching the gig/bounty's payment coin (most gigs
       // are SOL), falling back to the first wallet if the worker has none for it.
@@ -810,6 +824,7 @@ export function InvoiceButton({
             walletsLoading={walletsLoading}
             oauthRequired={oauthRequired}
             walletInstructions={walletInstructions}
+            hiddenWalletCount={hiddenWalletCount}
             reconnect={reconnect}
             onRefreshWallets={loadCoinpayWallets}
             onSubmit={handleCreateInvoice}
@@ -849,6 +864,7 @@ export function InvoiceButton({
           walletsLoading={walletsLoading}
           oauthRequired={oauthRequired}
           walletInstructions={walletInstructions}
+          hiddenWalletCount={hiddenWalletCount}
           reconnect={reconnect}
           onRefreshWallets={loadCoinpayWallets}
           onSubmit={handleCreateInvoice}
@@ -919,6 +935,7 @@ function InvoiceForm({
   walletsLoading,
   oauthRequired,
   walletInstructions,
+  hiddenWalletCount = 0,
   reconnect,
   onRefreshWallets,
   onSubmit,
@@ -945,6 +962,7 @@ function InvoiceForm({
   walletsLoading: boolean;
   oauthRequired: boolean;
   walletInstructions: string[];
+  hiddenWalletCount?: number;
   reconnect: CoinpayReconnectState | null;
   onRefreshWallets: () => void;
   onSubmit: () => void;
@@ -973,6 +991,13 @@ function InvoiceForm({
     capAmount != null && total > capAmount + 1e-6 && !canExceedCapForMultiplePrs;
   const fmtAmount = (n: number) =>
     isSats ? `${n.toLocaleString()} sats` : `$${n.toFixed(2)}`;
+  // ugig's fee on a new invoice, shown before it is sent. Sats gigs round to
+  // the sat; USD to the cent, the way the server stores it.
+  const feeBps = INVOICE_PLATFORM_FEE_BPS;
+  const feeAmount = isSats
+    ? Math.round((total * feeBps) / 10000)
+    : invoiceFeeSplit(total, feeBps).feeUsd;
+  const netAmount = isSats ? total - feeAmount : invoiceFeeSplit(total, feeBps).workerUsd;
   const updateItem = (i: number, patch: Partial<LineItem>) =>
     setItems(items.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
   const addItem = () =>
@@ -1107,6 +1132,15 @@ function InvoiceForm({
             </span>
           </span>
         </div>
+        {total > 0 && (
+          <p data-testid="invoice-fee-preview" className="text-xs text-muted-foreground">
+            {isWorker ? "You receive " : "The worker receives "}
+            <span className="font-medium text-foreground tabular-nums">{fmtAmount(netAmount)}</span>{" "}
+            after the {formatFeeBps(feeBps)} ugig fee ({fmtAmount(feeAmount)}). The client pays{" "}
+            {fmtAmount(total)}; CoinPay&apos;s processing fee (0.5-1%) also comes out of the
+            worker&apos;s share.
+          </p>
+        )}
         {capAmount != null && (
           <p className={`text-xs ${overCap ? "text-destructive" : "text-muted-foreground"}`}>
             {overCap
@@ -1205,11 +1239,19 @@ function InvoiceForm({
             <p className="text-xs text-muted-foreground">
               The poster will pay the generated CoinPay amount on the coin rail for this wallet.
             </p>
+            {hiddenWalletCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                USDT and Nano wallets are not listed: invoices are paid through CoinPay escrow,
+                which pays out USDC, SOL, POL, ETH, BTC or BCH.
+              </p>
+            )}
           </>
         ) : (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              Connect CoinPay and add global wallet addresses before sending an invoice.
+              {hiddenWalletCount > 0
+                ? "Your wallets are USDT or Nano, which invoices can't pay out (they are paid through CoinPay escrow). Add a USDC, SOL, POL, ETH, BTC or BCH wallet."
+                : "Connect CoinPay and add global wallet addresses before sending an invoice."}
             </p>
             {walletInstructions.length > 0 && (
               <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
