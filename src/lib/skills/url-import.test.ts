@@ -26,6 +26,28 @@ vi.mock("@/lib/skills/security-scan", () => ({
   scanWithRetry: vi.fn(),
 }));
 
+// The transport is lib/net/safe-fetch. These tests stub global.fetch, so the
+// mock keeps safe-fetch's real URL policy and adapts a fetch Response.
+vi.mock("@/lib/net/safe-fetch", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/net/safe-fetch")>();
+  return {
+    ...actual,
+    safeFetch: async (url: string, opts: { maxBytes?: number } = {}) => {
+      const policy = actual.checkUrlPolicy(url);
+      if (!policy.ok) throw new actual.SafeFetchError(policy.reason, true);
+      const res: Response = await global.fetch(url);
+      const headers: Record<string, string> = {};
+      res.headers.forEach((v, k) => (headers[k] = v));
+      const declared = parseInt(headers["content-length"] || "0", 10);
+      if (opts.maxBytes && declared > opts.maxBytes) {
+        throw new actual.SafeFetchError(`Response too large (${declared} bytes, max ${opts.maxBytes})`);
+      }
+      const body = Buffer.from(await res.arrayBuffer());
+      return { ok: res.ok, status: res.status, statusText: res.statusText, url, headers, body, text: () => body.toString() };
+    },
+  };
+});
+
 import { importSkillFromUrl } from "./url-import";
 import { scanWithRetry } from "./security-scan";
 
@@ -248,5 +270,25 @@ describe("importSkillFromUrl", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain("DNS resolution failed");
+  });
+
+  it("refuses internal URLs without fetching (SSRF)", async () => {
+    global.fetch = vi.fn();
+    for (const skillFileUrl of [
+      "http://[::ffff:127.0.0.1]/",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://localhost:3000/api/admin",
+      "file:///etc/passwd",
+    ]) {
+      const result = await importSkillFromUrl({
+        skillFileUrl,
+        sellerId: "seller-1",
+        listingSlug: "test-skill",
+        listingId: "listing-1",
+      });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Failed to fetch URL/);
+    }
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

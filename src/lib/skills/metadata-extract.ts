@@ -6,6 +6,7 @@
  */
 
 import { URL } from "url";
+import { checkUrlPolicy, safeFetch, SafeFetchError, assertPublicUrl } from "@/lib/net/safe-fetch";
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -18,49 +19,11 @@ export interface ExtractedMetadata {
 }
 
 // ── SSRF Protection ────────────────────────────────────────────────
-
-const PRIVATE_IP_RANGES = [
-  /^127\./,
-  /^10\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^192\.168\./,
-  /^0\./,
-  /^169\.254\./,
-  /^::1$/,
-  /^fc00:/i,
-  /^fe80:/i,
-  /^fd/i,
-];
-
-const BLOCKED_HOSTNAMES = new Set(["localhost", "metadata.google.internal", "169.254.169.254"]);
+// All policy lives in lib/net/safe-fetch (DNS-resolved, redirect-aware).
 
 export function isUrlSafe(urlString: string): { safe: boolean; reason?: string } {
-  let parsed: URL;
-  try {
-    parsed = new URL(urlString);
-  } catch {
-    return { safe: false, reason: "Invalid URL" };
-  }
-
-  // Only allow http(s)
-  if (!["http:", "https:"].includes(parsed.protocol)) {
-    return { safe: false, reason: "Only HTTP/HTTPS URLs are allowed" };
-  }
-
-  // Block known dangerous hostnames
-  const hostname = parsed.hostname.toLowerCase();
-  if (BLOCKED_HOSTNAMES.has(hostname)) {
-    return { safe: false, reason: "Hostname is blocked" };
-  }
-
-  // Block private IP addresses
-  for (const re of PRIVATE_IP_RANGES) {
-    if (re.test(hostname)) {
-      return { safe: false, reason: "Private/internal IP addresses are not allowed" };
-    }
-  }
-
-  return { safe: true };
+  const policy = checkUrlPolicy(urlString);
+  return policy.ok ? { safe: true } : { safe: false, reason: policy.reason };
 }
 
 // ── Metadata Extraction ────────────────────────────────────────────
@@ -78,75 +41,37 @@ export async function extractMetadata(urlString: string): Promise<ExtractedMetad
     throw new MetadataExtractionError(safety.reason || "URL is not safe");
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-
   try {
-    const response = await fetch(urlString, {
-      signal: controller.signal,
+    const response = await safeFetch(urlString, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxBytes: MAX_BODY_BYTES,
       headers: {
         "User-Agent": "ugig-metadata-bot/1.0",
         Accept: "text/html, application/json",
       },
-      redirect: "follow",
     });
 
     if (!response.ok) {
       throw new MetadataExtractionError(`HTTP ${response.status}: ${response.statusText}`);
     }
 
-    const contentType = response.headers.get("content-type") || "";
-    const contentLength = parseInt(response.headers.get("content-length") || "0", 10);
-
-    if (contentLength > MAX_BODY_BYTES) {
-      throw new MetadataExtractionError("Response too large");
-    }
-
-    // Read body with size limit
-    const buffer = await readLimitedBody(response, MAX_BODY_BYTES);
-    const body = new TextDecoder().decode(buffer);
+    const contentType = response.headers["content-type"] || "";
+    const body = response.text();
 
     if (contentType.includes("application/json")) {
-      return extractFromJson(body, urlString);
+      return extractFromJson(body, response.url);
     }
 
-    return extractFromHtml(body, urlString);
+    return extractFromHtml(body, response.url);
   } catch (err) {
     if (err instanceof MetadataExtractionError) throw err;
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new MetadataExtractionError("Request timed out");
+    if (err instanceof SafeFetchError) {
+      throw new MetadataExtractionError(
+        err.blocked ? err.message : /timed out/.test(err.message) ? "Request timed out" : err.message
+      );
     }
     throw new MetadataExtractionError(err instanceof Error ? err.message : "Unknown error");
-  } finally {
-    clearTimeout(timeout);
   }
-}
-
-async function readLimitedBody(response: Response, maxBytes: number): Promise<Uint8Array> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new MetadataExtractionError("No response body");
-
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    totalBytes += value.length;
-    if (totalBytes > maxBytes) {
-      reader.cancel();
-      throw new MetadataExtractionError("Response too large");
-    }
-    chunks.push(value);
-  }
-
-  const result = new Uint8Array(totalBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    result.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return result;
 }
 
 // ── HTML parsing (regex-based, no heavy deps) ──────────────────────
@@ -288,9 +213,10 @@ export function isMetadataSufficient(meta: ExtractedMetadata): boolean {
  * insufficient data (e.g. SPA pages that require JS rendering).
  */
 export async function extractMetadataWithPuppeteer(urlString: string): Promise<ExtractedMetadata> {
-  const safety = isUrlSafe(urlString);
-  if (!safety.safe) {
-    throw new MetadataExtractionError(safety.reason || "URL is not safe");
+  try {
+    await assertPublicUrl(urlString);
+  } catch (err) {
+    throw new MetadataExtractionError(err instanceof Error ? err.message : "URL is not safe");
   }
 
   let browser;
@@ -306,6 +232,13 @@ export async function extractMetadataWithPuppeteer(urlString: string): Promise<E
 
     const page = await browser.newPage();
     await page.setUserAgent("ugig-metadata-bot/1.0");
+    // Every request the page makes (redirects, subresources) passes the same
+    // URL policy; a refused one is aborted instead of reaching an internal host.
+    await page.setRequestInterception(true);
+    page.on("request", (req: any) => {
+      if (checkUrlPolicy(req.url()).ok || req.url().startsWith("data:")) req.continue();
+      else req.abort();
+    });
     await page.goto(urlString, { waitUntil: "networkidle2", timeout: PUPPETEER_TIMEOUT_MS });
 
     const html = await page.content();
@@ -340,6 +273,11 @@ export async function extractMetadataWithFallback(urlString: string): Promise<Ex
       return meta;
     }
   } catch (fetchErr) {
+    // A URL refused by the SSRF policy is final: never retry it in a browser.
+    if (fetchErr instanceof MetadataExtractionError && !isUrlSafe(urlString).safe) throw fetchErr;
+    if (fetchErr instanceof MetadataExtractionError && /private|internal|blocked|not allowed/i.test(fetchErr.message)) {
+      throw fetchErr;
+    }
     // Fetch failed entirely — try Puppeteer as fallback
     try {
       return await extractMetadataWithPuppeteer(urlString);
